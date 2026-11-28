@@ -1,0 +1,78 @@
+{
+  "budget_usd": 0,
+  "engine_version": "4.7.2-stable",
+  "assets": [
+    {
+      "category": "ball",
+      "target_dir": "res://assets/ball/",
+      "name": "Poly Haven Football (CC0)",
+      "url": "https://polyhaven.com/a/football",
+      "license": "CC0",
+      "requires_login": false,
+      "expected_diameter_m": 0.28
+    },
+    {
+      "category": "sky",
+      "target_dir": "res://assets/sky/",
+      "name": "Poly Haven Stadium 01 HDRI (CC0)",
+      "url": "https://polyhaven.com/a/stadium_01",
+      "license": "CC0",
+      "requires_login": false
+    },
+    {
+      "category": "sky",
+      "target_dir": "res://assets/sky/",
+      "name": "Poly Haven Suburban Soccer Park HDRI (CC0)",
+      "url": "https://polyhaven.com/a/suburban_soccer_park",
+      "license": "CC0",
+      "requires_login": false
+    },
+    {
+      "category": "stadiums",
+      "target_dir": "res://assets/stadiums/",
+      "name": "European Stadium Pack (16 Low-Poly Stadiums, FBX)",
+      "url": "https://torftorf1.itch.io/european-stadium-pack",
+      "license": "Free",
+      "requires_login": false
+    },
+    {
+      "category": "characters_cc0",
+      "target_dir": "res://assets/characters/",
+      "name": "Kenney Blocky Characters (18 GLB + 27 Animations, CC0)",
+      "url": "https://kenney.nl/assets/blocky-characters",
+      "license": "CC0",
+      "requires_login": false,
+      "expected_height_m": 1.82
+    },
+    {
+      "category": "characters_mixamo",
+      "target_dir": "res://assets/characters/",
+      "name": "Adobe Mixamo Characters & Soccer Animations",
+      "url": "https://www.mixamo.com/",
+      "combiner_url": "https://nilooy.github.io/character-animation-combiner/",
+      "animations": [
+        "Soccer Penalty Kick",
+        "Goalkeeper Idle",
+        "Goalkeeper Diving Save",
+        "Idle",
+        "Jumping"
+      ],
+      "license": "Free",
+      "requires_login": true,
+      "expected_height_m": 1.82
+    },
+    {
+      "category": "goal",
+      "target_dir": "res://assets/goal/",
+      "name": "Soccer Goal 2 (Sketchfab Free)",
+      "url": "https://sketchfab.com/3d-models/soccer-goal-2-0fd86c2b41ae458e85acfffce56511ee",
+      "alternative_url": "https://sketchfab.com/3d-models/football-goal-bf20be6e423e41d191134ab77c590992",
+      "license": "Free / CC-BY",
+      "requires_login": true,
+      "expected_size_m": {
+        "width": 7.32,
+        "height": 2.44
+      }
+    }
+  ]
+}

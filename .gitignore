@@ -1,0 +1,16 @@
+# Godot 4+
+.godot/
+*.translation
+
+# Сборки и ключи
+builds/
+dist/
+FreeKickPro_Godot4.zip
+*.keystore
+*.jks
+*.apk
+*.aab
+
+# Системные файлы
+.DS_Store
+Thumbs.db

@@ -1,0 +1,128 @@
+name: Build & Update Executables
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.7.2-stable"
+  TEMPLATES_DIR: "4.7.2.stable"
+
+jobs:
+  build-all-platforms:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17 (for Android APK)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Godot & Export Templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot-ci
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot & Export Templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot-ci ~/.local/share/godot/export_templates/${{ env.TEMPLATES_DIR }}
+          wget -q "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64.zip" -O /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-ci
+          mv /tmp/godot-ci/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64 /tmp/godot-ci/godot
+          chmod +x /tmp/godot-ci/godot
+
+          wget -q "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_export_templates.tpz" -O /tmp/templates.tpz
+          unzip -q /tmp/templates.tpz -d /tmp/templates-unpacked
+          mv /tmp/templates-unpacked/templates/* ~/.local/share/godot/export_templates/${{ env.TEMPLATES_DIR }}/
+          rm -rf /tmp/godot.zip /tmp/templates.tpz /tmp/templates-unpacked
+
+      - name: Configure Android Keystore & Godot Editor Settings
+        run: |
+          mkdir -p ~/.android ~/.config/godot
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -storetype JKS \
+              -keystore ~/.android/debug.keystore \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass android -keypass android \
+              -dname "CN=FreeKickPro, OU=Dev, O=FreeKickPro, L=Local, ST=NA, C=US" \
+              -noprompt
+          fi
+          printf '%s\n' \
+            '[godot_resource type="EditorSettings" format=3]' \
+            '' \
+            '[resource]' \
+            "export/android/java_sdk_path = \"${JAVA_HOME}\"" \
+            "export/android/android_sdk_path = \"${ANDROID_HOME}\"" \
+            "export/android/debug_keystore = \"${HOME}/.android/debug.keystore\"" \
+            'export/android/debug_keystore_user = "androiddebugkey"' \
+            'export/android/debug_keystore_pass = "android"' \
+            > ~/.config/godot/editor_settings-4.7.tres
+          cp ~/.config/godot/editor_settings-4.7.tres ~/.config/godot/editor_settings-4.tres
+
+      - name: Import Assets & Run Smoke Tests
+        run: |
+          /tmp/godot-ci/godot --headless --path . --import
+          for f in scripts/*.gd; do
+            /tmp/godot-ci/godot --headless --path . --check-only --script "res://$f"
+          done
+          /tmp/godot-ci/godot --headless --path . --script res://tests/smoke_test.gd
+
+      - name: Export Windows, Linux, macOS & Android
+        run: |
+          mkdir -p builds/windows builds/linux builds/macos builds/android dist
+
+          /tmp/godot-ci/godot --headless --export-release "Windows Desktop" builds/windows/FreeKickPro.exe
+          (cd builds/windows && zip -r ../../dist/FreeKickPro-Windows.zip .)
+
+          /tmp/godot-ci/godot --headless --export-release "Linux" builds/linux/FreeKickPro.x86_64
+          chmod +x builds/linux/FreeKickPro.x86_64
+          tar -czf dist/FreeKickPro-Linux.tar.gz -C builds/linux .
+
+          /tmp/godot-ci/godot --headless --export-release "macOS" builds/macos/FreeKickPro-macOS.zip
+          cp builds/macos/FreeKickPro-macOS.zip dist/FreeKickPro-macOS.zip
+
+          /tmp/godot-ci/godot --headless --export-debug "Android" builds/android/FreeKickPro-Android.apk
+          cp builds/android/FreeKickPro-Android.apk dist/FreeKickPro-Android.apk
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: FreeKickPro-Builds
+          path: dist/
+
+      - name: Move 'latest' tag to current commit
+        run: |
+          git tag -f latest
+          git push origin -f refs/tags/latest
+
+      - name: Update 'latest' GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: latest
+          name: "Latest Build (Auto-Updated)"
+          make_latest: true
+          fail_on_unmatched_files: true
+          body: |
+            Автоматическая сборка из коммита `${{ github.sha }}`.
+            - **Windows:** `FreeKickPro-Windows.zip`
+            - **Linux:** `FreeKickPro-Linux.tar.gz`
+            - **macOS:** `FreeKickPro-macOS.zip`
+            - **Android:** `FreeKickPro-Android.apk`
+          files: |
+            dist/FreeKickPro-Windows.zip
+            dist/FreeKickPro-Linux.tar.gz
+            dist/FreeKickPro-macOS.zip
+            dist/FreeKickPro-Android.apk
