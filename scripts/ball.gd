@@ -7,17 +7,44 @@ extends RigidBody3D
 
 var is_kicked: bool = false
 var wind_vector: Vector3 = Vector3.ZERO
+var trail_points: Array[Vector3] = []
+var trail_mesh_inst: MeshInstance3D
+var trail_imm: ImmediateMesh
+var trail_mat: StandardMaterial3D
+var trail_color: Color = Color(0.35, 0.85, 1.0)
 
 func _ready() -> void:
 	freeze = true
 	mass = 0.45
 	continuous_cd = true
+	_setup_trail()
+
+func _setup_trail() -> void:
+	trail_imm = ImmediateMesh.new()
+	trail_mat = StandardMaterial3D.new()
+	trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	trail_mat.vertex_color_use_as_albedo = true
+	trail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	trail_mesh_inst = MeshInstance3D.new()
+	trail_mesh_inst.top_level = true
+	trail_mesh_inst.mesh = trail_imm
+	trail_mesh_inst.material_override = trail_mat
+	trail_mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(trail_mesh_inst)
 
 func kick(aim_direction: Vector3, power: float, hit_offset: Vector2) -> void:
 	freeze = false
 	is_kicked = true
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
+	trail_points.clear()
+	if is_inside_tree():
+		trail_points.append(global_position)
+
+	var is_curved: bool = absf(hit_offset.x) > 0.15
+	trail_color = Color(1.0, 0.72, 0.18) if is_curved else Color(0.4, 0.9, 1.0)
 
 	var speed: float = lerpf(min_kick_speed, max_kick_speed, clampf(power, 0.0, 1.0))
 	var base_loft: float = lerpf(0.18, 0.42, power)
@@ -40,6 +67,31 @@ func _physics_process(_delta: float) -> void:
 	apply_central_force(magnus_force + wind_vector)
 	angular_velocity *= 0.996
 
+	if trail_points.is_empty() or trail_points[trail_points.size() - 1].distance_to(global_position) > 0.16:
+		trail_points.append(global_position)
+		if trail_points.size() > 26:
+			trail_points.remove_at(0)
+	_redraw_trail()
+
+func _redraw_trail() -> void:
+	if trail_imm == null:
+		return
+	trail_imm.clear_surfaces()
+	var n: int = trail_points.size()
+	if n < 2:
+		return
+	trail_imm.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in range(n):
+		var t: float = float(i) / float(n - 1)
+		var p: Vector3 = trail_points[i]
+		var half_w: float = lerpf(0.015, 0.11, t)
+		var c := Color(trail_color.r, trail_color.g, trail_color.b, t * 0.68)
+		trail_imm.surface_set_color(c)
+		trail_imm.surface_add_vertex(p + Vector3(-half_w, 0.0, 0.0))
+		trail_imm.surface_set_color(c)
+		trail_imm.surface_add_vertex(p + Vector3(half_w, 0.0, 0.0))
+	trail_imm.surface_end()
+
 func reset_ball(pos: Vector3) -> void:
 	is_kicked = false
 	freeze = true
@@ -47,3 +99,6 @@ func reset_ball(pos: Vector3) -> void:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	rotation = Vector3.ZERO
+	trail_points.clear()
+	if trail_imm != null:
+		trail_imm.clear_surfaces()
