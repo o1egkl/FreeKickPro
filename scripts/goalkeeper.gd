@@ -23,6 +23,13 @@ func setup(pos: Vector3, skill_level: float) -> void:
 	if visual_node != null:
 		visual_node.position = Vector3.ZERO
 		visual_node.rotation = Vector3.ZERO
+		var mod := visual_node.find_child("PoseModifier", true, false)
+		if mod is PlayerVisuals.KeeperReadyModifier:
+			(mod as PlayerVisuals.KeeperReadyModifier).active = true
+		var ap: AnimationPlayer = visual_node.find_child("AnimationPlayer", true, false)
+		if ap != null and ap.has_animation("idle"):
+			ap.speed_scale = 1.0
+			ap.play("idle")
 
 func on_ball_kicked(ball: RigidBody3D) -> void:
 	await get_tree().create_timer(reaction_delay).timeout
@@ -42,12 +49,22 @@ func on_ball_kicked(ball: RigidBody3D) -> void:
 	dive_dir_x = signf(predicted_x - global_position.x)
 	is_diving = true
 
+	if visual_node != null and absf(predicted_x - global_position.x) > 0.35:
+		var mod := visual_node.find_child("PoseModifier", true, false)
+		if mod is PlayerVisuals.KeeperReadyModifier:
+			(mod as PlayerVisuals.KeeperReadyModifier).active = false
+		var ap: AnimationPlayer = visual_node.find_child("AnimationPlayer", true, false)
+		if ap != null:
+			var dive_clip: String = "diveLeft" if dive_dir_x > 0.0 else "diveRight"
+			if ap.has_animation(dive_clip):
+				ap.speed_scale = 1.15
+				ap.play(dive_clip)
+
 func _physics_process(delta: float) -> void:
 	if not is_diving:
 		idle_time += delta
 		if visual_node != null:
-			visual_node.position.y = absf(sin(idle_time * 4.5)) * 0.045
-			visual_node.rotation.z = sin(idle_time * 2.2) * 0.03
+			visual_node.position.y = sin(idle_time * 4.2) * 0.015
 		return
 
 	var diff: Vector3 = target_pos - global_position
@@ -56,10 +73,9 @@ func _physics_process(delta: float) -> void:
 		velocity = diff.normalized() * max_dive_speed
 		move_and_slide()
 		if visual_node != null:
-			var target_roll: float = -dive_dir_x * deg_to_rad(56.0)
-			visual_node.rotation.z = lerpf(visual_node.rotation.z, target_roll, minf(delta * 10.0, 1.0))
-			visual_node.position.y = lerpf(visual_node.position.y, 0.35, minf(delta * 8.0, 1.0))
+			var target_roll: float = dive_dir_x * deg_to_rad(14.0)
+			visual_node.rotation.z = lerpf(visual_node.rotation.z, target_roll, minf(delta * 8.0, 1.0))
 	else:
 		velocity = Vector3.ZERO
 		if visual_node != null:
-			visual_node.position.y = lerpf(visual_node.position.y, 0.08, minf(delta * 6.0, 1.0))
+			visual_node.rotation.z = lerpf(visual_node.rotation.z, 0.0, minf(delta * 6.0, 1.0))

@@ -1,111 +1,173 @@
 class_name PlayerVisuals
 
-static func create_player_rig(jersey_color: Color, shorts_color: Color, is_goalkeeper: bool = false, variant_idx: int = 0) -> Node3D:
-	var custom := AssetLoader.load_first_scene("res://assets/characters")
-	if custom != null:
-		return custom
+const PLAYER_SCENE_PATH := "res://assets/characters/player-01-match.glb"
 
+class WallPoseModifier extends SkeletonModifier3D:
+	var pose_variant: int = 0
+
+	func _process_modification() -> void:
+		if not active:
+			return
+		var skel := get_skeleton()
+		if skel == null:
+			return
+		# Subtle folded-arms / protective wall stance
+		var l_up: int = skel.find_bone("upperarm_l")
+		var r_up: int = skel.find_bone("upperarm_r")
+		var l_lo: int = skel.find_bone("lowerarm_l")
+		var r_lo: int = skel.find_bone("lowerarm_r")
+		if l_up >= 0:
+			var q_lu := Quaternion.from_euler(Vector3(deg_to_rad(52.0), deg_to_rad(-18.0), deg_to_rad(-55.0)))
+			skel.set_bone_pose_rotation(l_up, skel.get_bone_rest(l_up).basis.get_rotation_quaternion() * q_lu)
+		if r_up >= 0:
+			var q_ru := Quaternion.from_euler(Vector3(deg_to_rad(52.0), deg_to_rad(18.0), deg_to_rad(55.0)))
+			skel.set_bone_pose_rotation(r_up, skel.get_bone_rest(r_up).basis.get_rotation_quaternion() * q_ru)
+		if l_lo >= 0:
+			var q_ll := Quaternion.from_euler(Vector3(deg_to_rad(78.0), deg_to_rad(0.0), deg_to_rad(-28.0)))
+			skel.set_bone_pose_rotation(l_lo, skel.get_bone_rest(l_lo).basis.get_rotation_quaternion() * q_ll)
+		if r_lo >= 0:
+			var q_rl := Quaternion.from_euler(Vector3(deg_to_rad(78.0), deg_to_rad(0.0), deg_to_rad(28.0)))
+			skel.set_bone_pose_rotation(r_lo, skel.get_bone_rest(r_lo).basis.get_rotation_quaternion() * q_rl)
+
+class KeeperReadyModifier extends SkeletonModifier3D:
+	func _process_modification() -> void:
+		if not active:
+			return
+		var skel := get_skeleton()
+		if skel == null:
+			return
+		var spine: int = skel.find_bone("spine_01")
+		var l_up: int = skel.find_bone("upperarm_l")
+		var r_up: int = skel.find_bone("upperarm_r")
+		var l_lo: int = skel.find_bone("lowerarm_l")
+		var r_lo: int = skel.find_bone("lowerarm_r")
+		if spine >= 0:
+			var q_sp := Quaternion.from_euler(Vector3(deg_to_rad(14.0), 0.0, 0.0))
+			skel.set_bone_pose_rotation(spine, skel.get_bone_rest(spine).basis.get_rotation_quaternion() * q_sp)
+		if l_up >= 0:
+			var q_lu := Quaternion.from_euler(Vector3(deg_to_rad(28.0), deg_to_rad(15.0), deg_to_rad(-28.0)))
+			skel.set_bone_pose_rotation(l_up, skel.get_bone_rest(l_up).basis.get_rotation_quaternion() * q_lu)
+		if r_up >= 0:
+			var q_ru := Quaternion.from_euler(Vector3(deg_to_rad(28.0), deg_to_rad(-15.0), deg_to_rad(28.0)))
+			skel.set_bone_pose_rotation(r_up, skel.get_bone_rest(r_up).basis.get_rotation_quaternion() * q_ru)
+		if l_lo >= 0:
+			var q_ll := Quaternion.from_euler(Vector3(deg_to_rad(52.0), 0.0, 0.0))
+			skel.set_bone_pose_rotation(l_lo, skel.get_bone_rest(l_lo).basis.get_rotation_quaternion() * q_ll)
+		if r_lo >= 0:
+			var q_rl := Quaternion.from_euler(Vector3(deg_to_rad(52.0), 0.0, 0.0))
+			skel.set_bone_pose_rotation(r_lo, skel.get_bone_rest(r_lo).basis.get_rotation_quaternion() * q_rl)
+
+static func create_player_rig(jersey_color: Color, shorts_color: Color, is_goalkeeper: bool = false, variant_idx: int = 0) -> Node3D:
 	var rig := Node3D.new()
 	rig.name = "VisualRig"
 
-	var skin_tones: Array[Color] = [
-		Color(0.92, 0.75, 0.62),
-		Color(0.82, 0.62, 0.47),
-		Color(0.58, 0.39, 0.27),
-		Color(0.96, 0.83, 0.72),
-	]
-	var hair_tones: Array[Color] = [
-		Color(0.14, 0.1, 0.08),
-		Color(0.35, 0.22, 0.12),
-		Color(0.68, 0.52, 0.25),
-		Color(0.08, 0.08, 0.09),
-	]
-	var skin_mat := _mat(skin_tones[variant_idx % skin_tones.size()], 0.65)
-	var hair_mat := _mat(hair_tones[(variant_idx + 1) % hair_tones.size()], 0.75)
-	var jersey_mat := _mat(jersey_color, 0.55)
-	var accent_mat := _mat(Color(0.96, 0.97, 0.99), 0.45)
-	var shorts_mat := _mat(shorts_color, 0.6)
-	var boot_mat := _mat(Color(0.1, 0.1, 0.12), 0.35)
-	var glove_mat := _mat(Color(0.2, 0.95, 0.45), 0.4) if is_goalkeeper else skin_mat
+	var ps: Resource = load(PLAYER_SCENE_PATH) if ResourceLoader.exists(PLAYER_SCENE_PATH) else null
+	if ps is PackedScene:
+		var model: Node3D = (ps as PackedScene).instantiate()
+		if not is_goalkeeper:
+			# player-01-match faces +Z; defenders use look_at() (-Z forward), so flip model 180 deg.
+			model.rotation.y = PI
+		rig.add_child(model)
+		_customize_glb_player(model, jersey_color, shorts_color, is_goalkeeper, variant_idx)
+		return rig
 
-	# Legs (boots, socks, thighs)
-	for side in [-1.0, 1.0]:
-		var x: float = side * 0.12
-		_add_box(rig, Vector3(x, 0.06, 0.04), Vector3(0.12, 0.11, 0.24), boot_mat)
-		_add_cyl(rig, Vector3(x, 0.31, 0.0), 0.065, 0.4, jersey_mat)
-		_add_cyl(rig, Vector3(x, 0.66, 0.0), 0.085, 0.34, shorts_mat)
-
-	# Shorts hip block
-	_add_box(rig, Vector3(0.0, 0.84, 0.0), Vector3(0.38, 0.18, 0.24), shorts_mat)
-
-	# Torso / Jersey
-	_add_box(rig, Vector3(0.0, 1.18, 0.0), Vector3(0.42, 0.54, 0.25), jersey_mat)
-	# Chest stripe / collar accent
-	_add_box(rig, Vector3(0.0, 1.44, 0.0), Vector3(0.22, 0.06, 0.22), accent_mat)
-	_add_box(rig, Vector3(0.0, 1.24, 0.13), Vector3(0.14, 0.18, 0.015), accent_mat)
-
-	# Arms
-	var arm_pivot_l := Node3D.new()
-	arm_pivot_l.name = "ArmL"
-	arm_pivot_l.position = Vector3(-0.27, 1.4, 0.0)
-	var arm_pivot_r := Node3D.new()
-	arm_pivot_r.name = "ArmR"
-	arm_pivot_r.position = Vector3(0.27, 1.4, 0.0)
-
-	for arm_info in [[arm_pivot_l, -1.0], [arm_pivot_r, 1.0]]:
-		var p: Node3D = arm_info[0]
-		var s: float = arm_info[1]
-		_add_cyl(p, Vector3(0.0, -0.1, 0.0), 0.065, 0.22, jersey_mat)
-		_add_cyl(p, Vector3(0.0, -0.32, 0.0), 0.052, 0.24, skin_mat)
-		var hand_size := Vector3(0.11, 0.13, 0.11) if is_goalkeeper else Vector3(0.08, 0.09, 0.08)
-		_add_box(p, Vector3(0.0, -0.47, 0.0), hand_size, glove_mat)
-		if is_goalkeeper:
-			p.rotation_degrees = Vector3(-35.0, 0.0, s * -28.0)
-		else:
-			# Wall defenders shield torso slightly
-			p.rotation_degrees = Vector3(-42.0, s * -22.0, s * 14.0)
-		rig.add_child(p)
-
-	# Neck & Head
-	_add_cyl(rig, Vector3(0.0, 1.49, 0.0), 0.065, 0.1, skin_mat)
-	_add_sphere(rig, Vector3(0.0, 1.66, 0.0), 0.145, skin_mat)
-	_add_sphere(rig, Vector3(0.0, 1.71, -0.02), 0.148, hair_mat, Vector3(1.0, 0.82, 1.02))
-
+	# Fallback procedural character if GLB missing
+	var custom := AssetLoader.load_first_scene("res://assets/characters")
+	if custom != null:
+		rig.add_child(custom)
 	return rig
 
-static func _mat(col: Color, rough: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.roughness = rough
-	return m
+static func _customize_glb_player(model: Node3D, jersey_color: Color, shorts_color: Color, is_goalkeeper: bool, variant_idx: int) -> void:
+	var skin_tints: Array[Color] = [
+		Color(0.78, 0.72, 0.68),
+		Color(0.68, 0.58, 0.50),
+		Color(0.46, 0.35, 0.28),
+		Color(0.75, 0.68, 0.62),
+		Color(0.62, 0.51, 0.43),
+	]
+	var skin_tint: Color = skin_tints[variant_idx % skin_tints.size()]
 
-static func _add_box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	box.material = mat
-	mi.mesh = box
-	mi.position = pos
-	parent.add_child(mi)
+	_recolor_mesh(model, "kit_shirt", jersey_color, false)
+	_recolor_mesh(model, "kit_shorts", shorts_color, false)
+	_recolor_mesh(model, "kit_socks", jersey_color, false)
+	_recolor_mesh(model, "kit_collar", Color(0.86, 0.88, 0.92) if not is_goalkeeper else Color(0.14, 0.14, 0.16), false)
+	_recolor_mesh(model, "player-01-body", skin_tint, true)
 
-static func _add_cyl(parent: Node3D, pos: Vector3, r: float, h: float, mat: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = r
-	cyl.bottom_radius = r * 0.9
-	cyl.height = h
-	cyl.material = mat
-	mi.mesh = cyl
-	mi.position = pos
-	parent.add_child(mi)
+	var ap: AnimationPlayer = model.find_child("AnimationPlayer", true, false)
+	if ap != null and ap.has_animation("idle"):
+		var idle_anim := ap.get_animation("idle")
+		if idle_anim != null:
+			idle_anim.loop_mode = Animation.LOOP_LINEAR
+		ap.play("idle")
+		ap.seek(fmod(float(variant_idx) * 0.47, idle_anim.length), true)
 
-static func _add_sphere(parent: Node3D, pos: Vector3, r: float, mat: Material, scl: Vector3 = Vector3.ONE) -> void:
-	var mi := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = r
-	sph.height = r * 2.0
-	sph.material = mat
-	mi.mesh = sph
-	mi.position = pos
-	mi.scale = scl
-	parent.add_child(mi)
+	var skel: Skeleton3D = model.find_child("Skeleton3D", true, false)
+	if skel != null:
+		if is_goalkeeper:
+			var gk_mod := KeeperReadyModifier.new()
+			gk_mod.name = "PoseModifier"
+			skel.add_child(gk_mod)
+			_attach_keeper_gloves(skel)
+		else:
+			var wall_mod := WallPoseModifier.new()
+			wall_mod.name = "PoseModifier"
+			wall_mod.pose_variant = variant_idx
+			skel.add_child(wall_mod)
+
+static func _recolor_mesh(model: Node3D, node_name: String, col: Color, keep_albedo_tex: bool) -> void:
+	var mi := model.find_child(node_name, true, false) as MeshInstance3D
+	if mi == null or mi.mesh == null:
+		return
+	for surf in range(mi.mesh.get_surface_count()):
+		var orig := mi.mesh.surface_get_material(surf)
+		if orig is StandardMaterial3D:
+			var dup := (orig as StandardMaterial3D).duplicate() as StandardMaterial3D
+			if not keep_albedo_tex:
+				dup.albedo_texture = null
+			dup.albedo_color = col
+			dup.roughness = 0.75 if not keep_albedo_tex else 0.82
+			dup.metallic = 0.0
+			mi.set_surface_override_material(surf, dup)
+
+static func _attach_keeper_gloves(skel: Skeleton3D) -> void:
+	var glove_mat := StandardMaterial3D.new()
+	glove_mat.albedo_color = Color(0.92, 0.96, 0.94)
+	glove_mat.roughness = 0.42
+
+	var palm_mat := StandardMaterial3D.new()
+	palm_mat.albedo_color = Color(0.18, 0.85, 0.42)
+	palm_mat.roughness = 0.5
+
+	for bone_name in ["hand_l", "hand_r"]:
+		var ba := BoneAttachment3D.new()
+		ba.bone_name = bone_name
+		var back := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.09, 0.14, 0.05)
+		box.material = glove_mat
+		back.mesh = box
+		back.position = Vector3(0.0, 0.06, -0.01)
+		ba.add_child(back)
+
+		var palm := MeshInstance3D.new()
+		var pbox := BoxMesh.new()
+		pbox.size = Vector3(0.085, 0.13, 0.02)
+		pbox.material = palm_mat
+		palm.mesh = pbox
+		palm.position = Vector3(0.0, 0.06, 0.02)
+		ba.add_child(palm)
+		skel.add_child(ba)
+
+static func trigger_wall_jump(def_node: Node3D) -> void:
+	# Keep protective folded-arm pose while jumping vertically (clean silhouette)
+	var ap: AnimationPlayer = def_node.find_child("AnimationPlayer", true, false)
+	if ap != null:
+		ap.speed_scale = 1.4
+
+static func set_lying_pose(def_node: Node3D) -> void:
+	var mod := def_node.find_child("PoseModifier", true, false)
+	if mod is WallPoseModifier:
+		(mod as WallPoseModifier).active = false
+	var ap: AnimationPlayer = def_node.find_child("AnimationPlayer", true, false)
+	if ap != null:
+		ap.stop()
