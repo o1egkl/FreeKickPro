@@ -9,7 +9,7 @@ static func build_environment(parent: Node3D) -> void:
 	if sky_tex != null:
 		var pano := PanoramaSkyMaterial.new()
 		pano.panorama = sky_tex
-		pano.energy_multiplier = 0.56
+		pano.energy_multiplier = 0.65
 		sky.sky_material = pano
 	else:
 		var proc := ProceduralSkyMaterial.new()
@@ -19,27 +19,27 @@ static func build_environment(parent: Node3D) -> void:
 		sky.sky_material = proc
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.34
+	e.ambient_light_energy = 0.36
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.86
+	e.tonemap_exposure = 0.88
 	e.fog_enabled = true
-	e.fog_light_color = Color(0.86, 0.78, 0.65)
+	e.fog_light_color = Color(0.9, 0.76, 0.62)
 	e.fog_light_energy = 0.75
-	e.fog_density = 0.0042
-	e.fog_sky_affect = 0.18
+	e.fog_density = 0.0022
+	e.fog_sky_affect = 0.15
 	e.glow_enabled = true
-	e.glow_intensity = 0.28
-	e.glow_bloom = 0.05
-	e.glow_hdr_threshold = 1.08
+	e.glow_intensity = 0.3
+	e.glow_bloom = 0.06
+	e.glow_hdr_threshold = 1.05
 	env.environment = e
 	parent.add_child(env)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-28.0, 42.0, 0.0)
-	sun.light_energy = 1.05
-	sun.light_color = Color(1.0, 0.9, 0.76)
+	sun.rotation_degrees = Vector3(-24.0, 38.0, 0.0)
+	sun.light_energy = 1.15
+	sun.light_color = Color(1.0, 0.89, 0.74)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 75.0
+	sun.directional_shadow_max_distance = 85.0
 	parent.add_child(sun)
 
 static func build_pitch(parent: Node3D) -> void:
@@ -147,34 +147,35 @@ static func _build_pitch_markings(parent: Node3D) -> void:
 	line_mat.roughness = 0.85
 
 	var lw: float = 0.12
-	_add_line_rect(lines_root, Vector3(0.0, 0.006, 0.0), Vector2(68.12, lw), line_mat)
-	_add_line_rect(lines_root, Vector3(0.0, 0.006, 52.5), Vector2(68.12, lw), line_mat)
-	_add_line_rect(lines_root, Vector3(-34.0, 0.006, 26.25), Vector2(lw, 52.62), line_mat)
-	_add_line_rect(lines_root, Vector3(34.0, 0.006, 26.25), Vector2(lw, 52.62), line_mat)
+	var ly: float = 0.015
+	_add_line_rect(lines_root, Vector3(0.0, ly, 0.0), Vector2(68.12, lw), line_mat)
+	_add_line_rect(lines_root, Vector3(0.0, ly, 52.5), Vector2(68.12, lw), line_mat)
+	_add_line_rect(lines_root, Vector3(-34.0, ly, 26.25), Vector2(lw, 52.62), line_mat)
+	_add_line_rect(lines_root, Vector3(34.0, ly, 26.25), Vector2(lw, 52.62), line_mat)
 
 	# Penalty area (40.32m x 16.5m)
-	_add_line_rect(lines_root, Vector3(0.0, 0.006, 16.5), Vector2(40.44, lw), line_mat)
-	_add_line_rect(lines_root, Vector3(-20.16, 0.006, 8.25), Vector2(lw, 16.5), line_mat)
-	_add_line_rect(lines_root, Vector3(20.16, 0.006, 8.25), Vector2(lw, 16.5), line_mat)
+	_add_line_rect(lines_root, Vector3(0.0, ly, 16.5), Vector2(40.44, lw), line_mat)
+	_add_line_rect(lines_root, Vector3(-20.16, ly, 8.25), Vector2(lw, 16.5), line_mat)
+	_add_line_rect(lines_root, Vector3(20.16, ly, 8.25), Vector2(lw, 16.5), line_mat)
 
 	# Six-yard box (18.32m x 5.5m)
-	_add_line_rect(lines_root, Vector3(0.0, 0.006, 5.5), Vector2(18.44, lw), line_mat)
-	_add_line_rect(lines_root, Vector3(-9.16, 0.006, 2.75), Vector2(lw, 5.5), line_mat)
-	_add_line_rect(lines_root, Vector3(9.16, 0.006, 2.75), Vector2(lw, 5.5), line_mat)
+	_add_line_rect(lines_root, Vector3(0.0, ly, 5.5), Vector2(18.44, lw), line_mat)
+	_add_line_rect(lines_root, Vector3(-9.16, ly, 2.75), Vector2(lw, 5.5), line_mat)
+	_add_line_rect(lines_root, Vector3(9.16, ly, 2.75), Vector2(lw, 5.5), line_mat)
 
 	var spot := MeshInstance3D.new()
 	var spot_cyl := CylinderMesh.new()
 	spot_cyl.top_radius = 0.14
 	spot_cyl.bottom_radius = 0.14
-	spot_cyl.height = 0.008
+	spot_cyl.height = 0.01
 	spot_cyl.material = line_mat
 	spot.mesh = spot_cyl
-	spot.position = Vector3(0.0, 0.006, 11.0)
+	spot.position = Vector3(0.0, ly, 11.0)
 	spot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lines_root.add_child(spot)
 
-	_add_arc(lines_root, Vector3(0.0, 0.006, 11.0), 9.15, -0.92, 0.92, 22, lw, line_mat)
-	_add_arc(lines_root, Vector3(0.0, 0.006, 52.5), 9.15, PI * 0.5, PI * 1.5, 28, lw, line_mat)
+	_add_arc(lines_root, Vector3(0.0, ly, 11.0), 9.15, -0.92, 0.92, 22, lw, line_mat)
+	_add_arc(lines_root, Vector3(0.0, ly, 52.5), 9.15, PI * 0.5, PI * 1.5, 28, lw, line_mat)
 
 	for cx in [-34.0, 34.0]:
 		var pole := MeshInstance3D.new()
@@ -202,7 +203,7 @@ static func _build_pitch_markings(parent: Node3D) -> void:
 static func _add_line_rect(parent: Node3D, pos: Vector3, size_xz: Vector2, mat: Material) -> void:
 	var mi := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	box.size = Vector3(size_xz.x, 0.008, size_xz.y)
+	box.size = Vector3(size_xz.x, 0.012, size_xz.y)
 	box.material = mat
 	mi.mesh = box
 	mi.position = pos
@@ -219,7 +220,7 @@ static func _add_arc(parent: Node3D, center: Vector3, radius: float, a0: float, 
 		var seg_len: float = p0.distance_to(p1) + width * 0.35
 		var mi := MeshInstance3D.new()
 		var box := BoxMesh.new()
-		box.size = Vector3(width, 0.008, seg_len)
+		box.size = Vector3(width, 0.012, seg_len)
 		box.material = mat
 		mi.mesh = box
 		mi.position = mid
@@ -278,8 +279,6 @@ static func build_goal(parent: Node3D, goal_area_callback: Callable) -> void:
 		bar.rotation_degrees = bar_col.rotation_degrees
 		goal_body.add_child(bar)
 
-		_build_goal_frame_and_net(goal_body)
-
 	parent.add_child(goal_body)
 
 	var goal_area := Area3D.new()
@@ -292,203 +291,94 @@ static func build_goal(parent: Node3D, goal_area_callback: Callable) -> void:
 	goal_area.body_entered.connect(goal_area_callback)
 	parent.add_child(goal_area)
 
-static func _build_goal_frame_and_net(goal_body: StaticBody3D) -> void:
-	var tension_pole_mat := StandardMaterial3D.new()
-	tension_pole_mat.albedo_color = Color(0.18, 0.25, 0.2)
-	tension_pole_mat.metallic = 0.35
-	tension_pole_mat.roughness = 0.45
-
-	var frame_mat := StandardMaterial3D.new()
-	frame_mat.albedo_color = Color(0.84, 0.86, 0.88)
-	frame_mat.metallic = 0.3
-	frame_mat.roughness = 0.35
-
-	var net_depth: float = 2.05
-	for sx in [-3.66, 3.66]:
-		_add_bar(goal_body, Vector3(sx, 0.02, -net_depth * 0.5), Vector3(0.032, 0.032, net_depth), frame_mat)
-		_add_bar(goal_body, Vector3(sx, 2.44, -net_depth * 0.5), Vector3(0.02, 0.02, net_depth), frame_mat)
-		# Outer back tension support poles like modern European stadiums
-		var pole_x: float = sx + (0.48 if sx > 0.0 else -0.48)
-		var pole := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.038
-		cyl.bottom_radius = 0.042
-		cyl.height = 2.9
-		cyl.material = tension_pole_mat
-		pole.mesh = cyl
-		pole.position = Vector3(pole_x, 1.45, -net_depth - 0.15)
-		goal_body.add_child(pole)
-
-	_add_bar(goal_body, Vector3(0.0, 0.02, -net_depth), Vector3(7.36, 0.032, 0.032), frame_mat)
-	_add_bar(goal_body, Vector3(0.0, 2.44, -net_depth), Vector3(7.36, 0.02, 0.02), frame_mat)
-
-	var net_mat := _create_net_material()
-	_add_net_quad(goal_body, Vector3(0.0, 1.22, -net_depth), Vector2(7.32, 2.44), Vector3.ZERO, net_mat)
-	_add_net_quad(goal_body, Vector3(0.0, 2.44, -net_depth * 0.5), Vector2(7.32, net_depth), Vector3(90.0, 0.0, 0.0), net_mat)
-	_add_net_quad(goal_body, Vector3(-3.66, 1.22, -net_depth * 0.5), Vector2(net_depth, 2.44), Vector3(0.0, 90.0, 0.0), net_mat)
-	_add_net_quad(goal_body, Vector3(3.66, 1.22, -net_depth * 0.5), Vector2(net_depth, 2.44), Vector3(0.0, -90.0, 0.0), net_mat)
-
-static func _add_bar(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	box.material = mat
-	mi.mesh = box
-	mi.position = pos
-	parent.add_child(mi)
-
-static func _add_net_quad(parent: Node3D, pos: Vector3, size_xy: Vector2, rot_deg: Vector3, mat: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = size_xy
-	quad.material = mat
-	mi.mesh = quad
-	mi.position = pos
-	mi.rotation_degrees = rot_deg
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
-
-static func _create_net_material() -> ShaderMaterial:
-	var shader := Shader.new()
-	shader.code = """
-shader_type spatial;
-render_mode cull_disabled, depth_draw_opaque;
-varying vec3 world_pos;
-void vertex() {
-	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-void fragment() {
-	vec3 p = world_pos * 12.0;
-	float gx = abs(fract(p.x) - 0.5);
-	float gy = abs(fract(p.y) - 0.5);
-	float gz = abs(fract(p.z) - 0.5);
-	float sx = 1.0 - smoothstep(0.05, 0.14, gx);
-	float sy = 1.0 - smoothstep(0.05, 0.14, gy);
-	float sz = 1.0 - smoothstep(0.05, 0.14, gz);
-	float grid = max(max(sx * step(0.1, abs(NORMAL.z) + abs(NORMAL.y)), sy * step(0.1, abs(NORMAL.z) + abs(NORMAL.x))), sz * step(0.1, abs(NORMAL.x) + abs(NORMAL.y)));
-	float net_alpha = max(max(sx, sy), sz);
-	ALBEDO = vec3(0.95, 0.96, 0.98);
-	ALPHA = clamp(max(grid, net_alpha * 0.55) * 0.82, 0.0, 0.88);
-	ROUGHNESS = 0.55;
-}
-"""
-	var mat := ShaderMaterial.new()
-	mat.shader = shader
-	return mat
-
 static func build_stadium_surround(parent: Node3D) -> void:
 	var custom_stadium := AssetLoader.load_first_scene("res://assets/stadiums")
 	if custom_stadium != null:
+		for hide_name in ["Pitch", "Goals", "Pitch surround"]:
+			var hn := custom_stadium.find_child(hide_name, true, false)
+			if hn:
+				hn.visible = false
+		_style_loaded_stadium(custom_stadium)
+		custom_stadium.rotation_degrees.y = 90.0
+		custom_stadium.position = Vector3(0.0, -0.04, 52.5)
 		parent.add_child(custom_stadium)
 		return
 
 	var stad := Node3D.new()
-	var crowd_mat := _create_crowd_material()
-	var concrete_mat := StandardMaterial3D.new()
-	concrete_mat.albedo_color = Color(0.16, 0.18, 0.22)
-	concrete_mat.roughness = 0.88
+	parent.add_child(stad)
 
-	# Glowing cyan/blue LED perimeter boards
+static func _style_loaded_stadium(stadium: Node3D) -> void:
 	var led_shader := Shader.new()
 	led_shader.code = """
 shader_type spatial;
 varying vec3 world_pos;
 void vertex() { world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-	float seg = step(0.35, fract((world_pos.x + world_pos.z) * 0.09));
-	vec3 dark_b = vec3(0.04, 0.12, 0.38);
-	vec3 cyan_b = vec3(0.08, 0.65, 0.92);
-	vec3 col = mix(dark_b, cyan_b, seg);
+	float seg = step(0.35, fract((world_pos.x + world_pos.z) * 0.08));
+	vec3 col = mix(vec3(0.04, 0.14, 0.42), vec3(0.08, 0.62, 0.90), seg);
 	ALBEDO = col;
-	EMISSION = col * (0.65 + seg * 0.75);
-	ROUGHNESS = 0.3;
+	EMISSION = col * 0.85;
 }
 """
-	var board_mat := ShaderMaterial.new()
-	board_mat.shader = led_shader
+	var led_mat := ShaderMaterial.new()
+	led_mat.shader = led_shader
 
-	_add_bar(stad, Vector3(0.0, 0.52, -4.8), Vector3(68.0, 0.98, 0.22), board_mat)
-	_add_bar(stad, Vector3(-37.0, 0.52, 25.0), Vector3(0.22, 0.98, 60.0), board_mat)
-	_add_bar(stad, Vector3(37.0, 0.52, 25.0), Vector3(0.22, 0.98, 60.0), board_mat)
+	# Moody, high-contrast spectator bowl so the white goal and net pop cleanly
+	var crowd_shader := Shader.new()
+	crowd_shader.code = """
+shader_type spatial;
+varying vec3 world_pos;
+void vertex() { world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float rx = world_pos.x * 3.1;
+	float rz = world_pos.z * 3.1;
+	float ry = world_pos.y * 2.1;
+	float col_coord = rx + rz * 0.37;
+	float seat = fract(col_coord);
+	float row = fract(ry);
+	float h = fract(sin(dot(floor(vec2(col_coord, ry)), vec2(12.9898, 78.233))) * 43758.5453);
+	vec3 empty_seat = vec3(0.045, 0.085, 0.19);
+	vec3 fan_a = vec3(0.42, 0.11, 0.12);
+	vec3 fan_b = vec3(0.42, 0.44, 0.48);
+	vec3 fan_c = vec3(0.11, 0.24, 0.52);
+	vec3 fan_d = vec3(0.45, 0.35, 0.14);
+	vec3 fan = h < 0.28 ? fan_a : (h < 0.52 ? fan_b : (h < 0.8 ? fan_c : fan_d));
+	bool is_fan = h > 0.25 && row > 0.2 && seat > 0.18 && seat < 0.82;
+	vec3 col = is_fan ? mix(fan, empty_seat, 0.28) : empty_seat;
+	col *= 0.48 + row * 0.45;
+	ALBEDO = col;
+	ROUGHNESS = 0.9;
+}
+"""
+	var crowd_mat := ShaderMaterial.new()
+	crowd_mat.shader = crowd_shader
 
-	# Sloped crowd stands behind goal & sides (blending into stadium HDRI)
-	var north_stand := MeshInstance3D.new()
-	var n_quad := QuadMesh.new()
-	n_quad.size = Vector2(76.0, 7.5)
-	n_quad.material = crowd_mat
-	north_stand.mesh = n_quad
-	north_stand.position = Vector3(0.0, 3.2, -9.8)
-	north_stand.rotation_degrees = Vector3(-28.0, 0.0, 0.0)
-	stad.add_child(north_stand)
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.06, 0.1, 0.16)
+	glass_mat.metallic = 0.72
+	glass_mat.roughness = 0.18
 
-	for side in [-1.0, 1.0]:
-		var side_stand := MeshInstance3D.new()
-		var s_quad := QuadMesh.new()
-		s_quad.size = Vector2(64.0, 7.0)
-		s_quad.material = crowd_mat
-		side_stand.mesh = s_quad
-		side_stand.position = Vector3(side * 42.5, 3.0, 22.0)
-		side_stand.rotation_degrees = Vector3(-28.0, side * -90.0, 0.0)
-		stad.add_child(side_stand)
-
-	# Concrete fascia below crowd
-	_add_bar(stad, Vector3(0.0, 0.75, -6.2), Vector3(74.0, 1.5, 1.2), concrete_mat)
-
-	# 4 Corner Floodlight Towers
-	var metal_mat := StandardMaterial3D.new()
-	metal_mat.albedo_color = Color(0.45, 0.48, 0.52)
-	metal_mat.metallic = 0.65
-	metal_mat.roughness = 0.35
-
-	var lamp_mat := StandardMaterial3D.new()
-	lamp_mat.albedo_color = Color(1.0, 0.95, 0.84)
-	lamp_mat.emission_enabled = true
-	lamp_mat.emission = Color(1.0, 0.92, 0.78)
-	lamp_mat.emission_energy_multiplier = 2.8
-
-	for fx in [-40.0, 40.0]:
-		for fz in [-10.0, 56.0]:
-			var tower := Node3D.new()
-			tower.position = Vector3(fx, 0.0, fz)
-			tower.look_at_from_position(tower.position, Vector3(0.0, 0.0, 15.0), Vector3.UP)
-			_add_bar(tower, Vector3(0.0, 11.0, 0.0), Vector3(0.55, 22.0, 0.55), metal_mat)
-			_add_bar(tower, Vector3(0.0, 22.2, -0.35), Vector3(5.0, 2.0, 0.4), metal_mat)
-			_add_bar(tower, Vector3(0.0, 22.2, -0.6), Vector3(4.6, 1.6, 0.14), lamp_mat)
-			stad.add_child(tower)
-
-	parent.add_child(stad)
-
-static func _create_crowd_material() -> StandardMaterial3D:
-	var w := 256
-	var h := 64
-	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42077
-	var row_cols: Array[Color] = [
-		Color(0.14, 0.17, 0.24),
-		Color(0.26, 0.14, 0.15),
-		Color(0.22, 0.22, 0.25),
-		Color(0.12, 0.18, 0.28),
-		Color(0.28, 0.22, 0.16),
-	]
-	for y in range(h):
-		var row_idx: int = y / 4
-		var row_tint: Color = row_cols[row_idx % row_cols.size()]
-		var shade: float = lerpf(0.55, 1.0, float(y) / float(h))
-		var is_aisle_step: bool = (y % 4) == 0
-		for x in range(w):
-			if is_aisle_step:
-				img.set_pixel(x, y, Color(0.08, 0.09, 0.12) * shade)
-			else:
-				var jitter: float = rng.randf_range(0.72, 1.22)
-				var c: Color = row_tint * shade * jitter
-				if (x % 3) == 0 and (y % 4) == 1:
-					c = c.lerp(Color(0.58, 0.46, 0.38) * shade, 0.45)
-				img.set_pixel(x, y, c)
-	var tex := ImageTexture.create_from_image(img)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.uv1_scale = Vector3(5.0, 1.2, 1.0)
-	mat.roughness = 0.95
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	return mat
+	var queue: Array[Node] = [stadium]
+	while not queue.is_empty():
+		var n: Node = queue.pop_front()
+		for c in n.get_children():
+			queue.append(c)
+		if n is MeshInstance3D and n.mesh != null:
+			var nm := n.name.to_lower()
+			if "perimeter" in nm:
+				n.material_override = led_mat
+			elif "tier" in nm:
+				for s in range(n.mesh.get_surface_count()):
+					n.set_surface_override_material(s, crowd_mat)
+			elif "hospitality glass" in nm:
+				n.material_override = glass_mat
+			elif "floodlight" in nm:
+				for s in range(n.mesh.get_surface_count()):
+					var m: Material = n.mesh.surface_get_material(s)
+					if m and "lamp" in m.resource_name.to_lower():
+						var lm := StandardMaterial3D.new()
+						lm.albedo_color = Color(1.0, 0.96, 0.85)
+						lm.emission_enabled = true
+						lm.emission = Color(1.0, 0.92, 0.75)
+						lm.emission_energy_multiplier = 3.0
+						n.set_surface_override_material(s, lm)
