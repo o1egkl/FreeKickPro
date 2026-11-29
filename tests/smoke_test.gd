@@ -29,5 +29,18 @@ func _init() -> void:
 		quit(1)
 		return
 
-	print("PASS: All 30 levels & ball physics smoke tests succeeded.")
+	var loader_cls := load("res://scripts/asset_loader.gd")
+	for d in ["res://assets/stadiums", "res://assets/goal", "res://assets/ball"]:
+		var s: Node3D = loader_cls.load_first_scene(d)
+		if s == null:
+			push_error("FAIL: AssetLoader failed to load scene from %s" % d)
+			quit(1)
+			return
+		s.free()
+	if loader_cls.load_first_texture("res://assets/sky") == null:
+		push_error("FAIL: AssetLoader failed to load sky texture")
+		quit(1)
+		return
+
+	print("PASS: All 30 levels, assets & ball physics smoke tests succeeded.")
 	quit(0)
