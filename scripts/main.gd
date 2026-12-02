@@ -17,6 +17,11 @@ var goal_particles: CPUParticles3D
 var kick_particles: CPUParticles3D
 var sfx: SoundFx
 
+var attempt_id := 0
+var run_up: Tween
+var keeper_touched := false
+var crossed_high := false
+var previous_ball_position := Vector3.ZERO
 var current_level: int = 1
 var level_config: Dictionary = {}
 var aim_angle_deg: float = 0.0
@@ -39,7 +44,7 @@ var power_value: float = 0.0
 var power_dir: float = 1.0
 var aim_left_held: bool = false
 var aim_right_held: bool = false
-var cam_base_pos: Vector3 = Vector3(-1.48, 1.88, 4.35)
+var cam_base_pos: Vector3 = Vector3(1.15, 2.05, 4.85)
 var cam_kick_punch: float = 0.0
 
 func _ready() -> void:
@@ -78,6 +83,11 @@ func _build_ball_striker_and_goalkeeper() -> void:
 	b_col.shape = b_shape
 	ball.add_child(b_col)
 	add_child(ball)
+	ball.contact_monitor = true
+	ball.max_contacts_reported = 6
+	ball.body_entered.connect(func(body):
+		if body == goalkeeper and ball.is_kicked:
+			keeper_touched = true)
 
 	ball_contact = StadiumBuilder.create_ball_ground_contact()
 	add_child(ball_contact)
@@ -125,10 +135,18 @@ func _build_camera_and_aim() -> void:
 	dot_mat.albedo_color = Color(1.0, 0.92, 0.65, 0.92)
 	dot_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
+	var outline := StandardMaterial3D.new()
+	outline.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	outline.albedo_color = Color(0.07, 0.09, 0.12)
+	outline.cull_mode = BaseMaterial3D.CULL_FRONT
+	outline.grow = true
+	outline.grow_amount = 0.015
+	dot_mat.next_pass = outline
+
 	for i in range(16):
 		var dot := MeshInstance3D.new()
 		var sph := SphereMesh.new()
-		var r: float = lerpf(0.032, 0.02, float(i) / 15.0)
+		var r: float = lerpf(0.052, 0.034, float(i) / 15.0)
 		sph.radius = r
 		sph.height = r * 2.0
 		sph.material = dot_mat
@@ -218,7 +236,9 @@ func _build_ui() -> void:
 	top_bar.add_theme_constant_override("separation", 10)
 	top_panel.add_child(top_bar)
 
-	var prev_btn := _styled_button("◀", Vector2(30, 28), Color(0.14, 0.18, 0.26, 0.7), 14)
+	var prev_btn := _styled_button("", Vector2(30, 28), Color(0.14, 0.18, 0.26, 0.7), 14)
+	prev_btn.icon = preload("res://assets/arrow_left.svg")
+	prev_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prev_btn.pressed.connect(func(): load_level(current_level - 1))
 	top_bar.add_child(prev_btn)
 
@@ -227,7 +247,9 @@ func _build_ui() -> void:
 	level_label.add_theme_color_override("font_color", Color(0.97, 0.98, 1.0))
 	top_bar.add_child(level_label)
 
-	var next_btn := _styled_button("▶", Vector2(30, 28), Color(0.14, 0.18, 0.26, 0.7), 14)
+	var next_btn := _styled_button("", Vector2(30, 28), Color(0.14, 0.18, 0.26, 0.7), 14)
+	next_btn.icon = preload("res://assets/arrow_right.svg")
+	next_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	next_btn.pressed.connect(func(): load_level(current_level + 1))
 	top_bar.add_child(next_btn)
 
@@ -290,10 +312,13 @@ func _build_ui() -> void:
 
 	var aim_row := HBoxContainer.new()
 	aim_row.add_theme_constant_override("separation", 8)
-	var btn_l := _styled_button("◀ ПРИЦЕЛ", Vector2(101, 34), Color(0.09, 0.12, 0.18, 0.75), 17)
+	var btn_l := _styled_button("ПРИЦЕЛ", Vector2(101, 34), Color(0.09, 0.12, 0.18, 0.75), 17)
+	btn_l.icon = prev_btn.icon
 	btn_l.button_down.connect(func(): aim_left_held = true)
 	btn_l.button_up.connect(func(): aim_left_held = false)
-	var btn_r := _styled_button("ПРИЦЕЛ ▶", Vector2(101, 34), Color(0.09, 0.12, 0.18, 0.75), 17)
+	var btn_r := _styled_button("ПРИЦЕЛ", Vector2(101, 34), Color(0.09, 0.12, 0.18, 0.75), 17)
+	btn_r.icon = next_btn.icon
+	btn_r.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	btn_r.button_down.connect(func(): aim_right_held = true)
 	btn_r.button_up.connect(func(): aim_right_held = false)
 	aim_row.add_child(btn_l)
@@ -318,6 +343,19 @@ func _build_ui() -> void:
 	center_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	center_btn.pressed.connect(func(): hit_widget.reset_to_center())
 	right_box.add_child(center_btn)
+
+	var rotate_hint := PanelContainer.new()
+	rotate_hint.add_theme_stylebox_override("panel", _pill_style(20, Color(0.06, 0.09, 0.14, 0.9)))
+	root.add_child(rotate_hint)
+	var hint := Label.new()
+	hint.text = "Поверните экран для игры"
+	hint.add_theme_font_size_override("font_size", 54)
+	rotate_hint.add_child(hint)
+	rotate_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	var update_orientation := func():
+		rotate_hint.visible = root.size.y > root.size.x
+	root.resized.connect(update_orientation)
+	update_orientation.call()
 
 func _pill_style(radius: int, col: Color) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -351,6 +389,12 @@ func _styled_button(text_str: String, min_sz: Vector2, base_col: Color, radius: 
 
 func load_level(level_num: int) -> void:
 	Engine.time_scale = 1.0
+	attempt_id += 1
+	if run_up != null:
+		run_up.kill()
+		run_up = null
+	keeper_touched = false
+	crossed_high = false
 	current_level = clampi(level_num, 1, 30)
 	level_config = LevelsData.get_level(current_level)
 	is_shot_in_progress = false
@@ -425,17 +469,20 @@ func _set_aim_visible(vis: bool) -> void:
 		dot.visible = vis
 
 func _update_aim_preview() -> void:
-	var spin_x: float = hit_widget.hit_offset.x if hit_widget != null else 0.0
-	var spin_y: float = hit_widget.hit_offset.y if hit_widget != null else 0.0
-	var total_dist: float = minf(level_config.get("distance", 18.0) * 0.78, 16.5)
-	for i in range(aim_dots.size()):
-		var t: float = float(i + 1) / float(aim_dots.size())
-		var z: float = -lerpf(0.45, total_dist, t)
-		var peak_y: float = 2.05 - spin_y * 0.65
-		var end_y: float = 1.25 - spin_y * 0.35
-		var y: float = lerpf(0.12, end_y, t) + sin(t * PI) * (peak_y - end_y * 0.5)
-		var bend_x: float = -spin_x * pow(t, 1.75) * 2.85
-		aim_dots[i].position = Vector3(bend_x, maxf(0.04, y), z)
+	var direction := -camera_pivot.global_basis.z
+	direction.y = 0.0
+	var power := power_value if is_charging else 0.5
+	var v: Vector3 = ball.launch_velocity(direction, power, hit_widget.hit_offset)
+	var spin: Vector3 = ball.launch_spin(power, hit_widget.hit_offset)
+	var pos := ball.global_position
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	for dot in aim_dots:
+		for step in range(2):
+			v += (ball.get_gravity() + ball.flight_force(spin, v) / ball.mass) * dt
+			pos += v * dt
+			spin *= 0.996
+		dot.global_position = pos
+		dot.visible = not is_shot_in_progress and pos.y >= 0.14 and pos.z > 0.0
 
 func _spawn_wall(ball_pos: Vector3) -> void:
 	for d in wall_nodes:
@@ -483,6 +530,16 @@ func _create_defender_body(jersey_col: Color, shorts_col: Color, variant_idx: in
 	body.add_child(col)
 	return body
 
+func _physics_process(_delta: float) -> void:
+	if not is_shot_in_progress or not ball.is_kicked:
+		return
+	var pos := ball.global_position
+	if previous_ball_position.z > 0 and pos.z <= 0:
+		var t := previous_ball_position.z / (previous_ball_position.z - pos.z)
+		var crossing := previous_ball_position.lerp(pos, t)
+		crossed_high = absf(crossing.x) <= 3.66 and crossing.y > 2.44
+	previous_ball_position = pos
+
 func _process(delta: float) -> void:
 	if is_shot_in_progress:
 		if ball_contact != null:
@@ -497,7 +554,7 @@ func _process(delta: float) -> void:
 		else:
 			var target_cam := cam_base_pos + Vector3(-0.25, 0.45, -3.1) + shake
 			cam.position = cam.position.lerp(target_cam, minf(delta * 2.4, 1.0))
-			cam.look_at(ball.global_position.lerp(Vector3(0.0, 1.2, 0.0), 0.45), Vector3.UP)
+			cam.look_at(Vector3(0.0, 1.3, 0.0), Vector3.UP)
 		idle_cam_time += delta
 		return
 
@@ -507,7 +564,7 @@ func _process(delta: float) -> void:
 	cam.position = cam.position.lerp(cam_base_pos + sway, minf(delta * 6.0, 1.0))
 	cam.look_at(Vector3(0.0, 1.15, 0.0), Vector3.UP)
 
-	var input_dir: float = Input.get_axis("ui_left", "ui_right")
+	var input_dir: float = Input.get_axis("aim_left", "aim_right")
 	if aim_left_held:
 		input_dir -= 1.0
 	if aim_right_held:
@@ -517,6 +574,7 @@ func _process(delta: float) -> void:
 		aim_angle_deg = clampf(aim_angle_deg + input_dir * 34.0 * delta, -28.0, 28.0)
 		camera_pivot.look_at(Vector3(0.0, 1.2, 0.0), Vector3.UP)
 		camera_pivot.rotate_y(deg_to_rad(-aim_angle_deg))
+		_update_aim_preview()
 
 	if Input.is_action_just_pressed("ui_accept"):
 		_start_charge()
@@ -531,6 +589,7 @@ func _process(delta: float) -> void:
 		elif power_value <= 0.15:
 			power_value = 0.15
 			power_dir = 1.0
+		_update_aim_preview()
 		power_bar.value = power_value * 100.0
 		var col := Color(0.22, 0.88, 0.55).lerp(Color(0.95, 0.8, 0.25), clampf(power_value * 1.4, 0.0, 1.0))
 		if power_value > 0.7:
@@ -567,17 +626,20 @@ func _release_charge() -> void:
 	if s_ap != null and s_ap.has_animation("jog"):
 		s_ap.speed_scale = 1.35
 		s_ap.play("jog")
-	var run_tw := create_tween()
-	run_tw.tween_property(striker, "global_position", strike_pos, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	await run_tw.finished
+	var active_attempt := attempt_id
+	run_up = create_tween()
+	run_up.tween_property(striker, "global_position", strike_pos, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await run_up.finished
 
-	if not is_instance_valid(ball):
+	if attempt_id != active_attempt:
 		return
 	is_running_up = false
 	if s_ap != null and s_ap.has_animation("shoot"):
 		s_ap.speed_scale = 1.3
 		s_ap.play("shoot")
 	await get_tree().create_timer(0.14).timeout
+	if active_attempt != attempt_id:
+		return
 
 	cam_kick_punch = 1.0
 	if sfx != null:
@@ -586,6 +648,7 @@ func _release_charge() -> void:
 	kick_particles.restart()
 	kick_particles.emitting = true
 
+	previous_ball_position = ball.global_position
 	ball.kick(aim_dir, captured_power, captured_hit)
 	goalkeeper.on_ball_kicked(ball)
 
@@ -601,8 +664,9 @@ func _release_charge() -> void:
 	_wait_for_shot_end()
 
 func _on_goal_zone_entered(body: Node3D) -> void:
-	if body != ball or shot_resolved:
+	if body != ball or not is_shot_in_progress or shot_resolved:
 		return
+	var active_attempt := attempt_id
 	shot_resolved = true
 	if sfx != null:
 		sfx.play_goal_cheer()
@@ -617,22 +681,33 @@ func _on_goal_zone_entered(body: Node3D) -> void:
 		result_label.modulate = Color(1.0, 0.88, 0.2)
 		Engine.time_scale = 0.38
 		await get_tree().create_timer(0.65, true, false, true).timeout
+		if active_attempt != attempt_id:
+			return
 		Engine.time_scale = 1.0
 	else:
 		result_label.text = "ГОЛ! ★★"
 		result_label.modulate = Color(0.3, 1.0, 0.45)
 
 	await get_tree().create_timer(1.8).timeout
+	if active_attempt != attempt_id:
+		return
 	load_level(current_level + 1 if current_level < 30 else 1)
 
 func _wait_for_shot_end() -> void:
+	var active_attempt := attempt_id
 	await get_tree().create_timer(3.4).timeout
-	if not shot_resolved and is_shot_in_progress:
+	if active_attempt == attempt_id and not shot_resolved and is_shot_in_progress:
 		shot_resolved = true
 		if sfx != null:
 			sfx.play_miss()
 		result_panel.visible = true
-		result_label.text = "МИМО / СЕЙВ! ПОПРОБУЙ ЕЩЕ"
+		result_label.text = "МИМО!"
+		if keeper_touched:
+			result_label.text = "СЕЙВ!"
+		elif crossed_high:
+			result_label.text = "ВЫШЕ ВОРОТ!"
 		result_label.modulate = Color(1.0, 0.45, 0.35)
 		await get_tree().create_timer(1.5).timeout
+		if active_attempt != attempt_id:
+			return
 		load_level(current_level)

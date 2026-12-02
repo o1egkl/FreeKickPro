@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 var max_dive_speed: float = 6.0
+var setup_id := 0
 var reaction_delay: float = 0.25
 var max_reach_x: float = 3.25
 var goal_line_z: float = 0.4
@@ -12,6 +13,7 @@ var idle_time: float = 0.0
 var dive_dir_x: float = 0.0
 
 func setup(pos: Vector3, skill_level: float) -> void:
+	setup_id += 1
 	start_pos = pos
 	global_position = pos
 	goal_line_z = pos.z
@@ -32,8 +34,9 @@ func setup(pos: Vector3, skill_level: float) -> void:
 			ap.play("idle")
 
 func on_ball_kicked(ball: RigidBody3D) -> void:
+	var active_setup := setup_id
 	await get_tree().create_timer(reaction_delay).timeout
-	if not is_instance_valid(ball) or not ball.is_kicked:
+	if active_setup != setup_id or not is_instance_valid(ball) or not ball.is_kicked:
 		return
 
 	var v: Vector3 = ball.linear_velocity

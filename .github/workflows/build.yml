@@ -2,7 +2,7 @@ name: Build & Update Executables
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, four ]
   workflow_dispatch:
 
 permissions:
@@ -80,9 +80,12 @@ jobs:
           done
           /tmp/godot-ci/godot --headless --path . --script res://tests/smoke_test.gd
 
-      - name: Export Windows, Linux, macOS & Android
+          /tmp/godot-ci/godot --headless --path . --script res://tests/shot_lifecycle.gd
+
+      - name: Export Windows, Linux, macOS, Android & Web
         run: |
-          mkdir -p builds/windows builds/linux builds/macos builds/android dist
+          mkdir -p builds/windows builds/linux builds/macos builds/android builds/web dist
+          touch builds/.gdignore dist/.gdignore
 
           /tmp/godot-ci/godot --headless --export-release "Windows Desktop" builds/windows/FreeKickPro.exe
           (cd builds/windows && zip -r ../../dist/FreeKickPro-Windows.zip .)
@@ -97,18 +100,41 @@ jobs:
           /tmp/godot-ci/godot --headless --export-debug "Android" builds/android/FreeKickPro-Android.apk
           cp builds/android/FreeKickPro-Android.apk dist/FreeKickPro-Android.apk
 
+          /tmp/godot-ci/godot --headless --export-release "Web" builds/web/index.html
+          (cd builds/web && zip -qr ../../dist/FreeKickPro-Web.zip .)
+
+      - name: Verify packaged executables
+        run: |
+          unzip -tq dist/FreeKickPro-Windows.zip
+          file builds/windows/FreeKickPro.exe | grep -F PE32+
+          tar -tzf dist/FreeKickPro-Linux.tar.gz | grep -Fx ./FreeKickPro.x86_64
+          file builds/linux/FreeKickPro.x86_64 | grep -F ELF
+          unzip -q dist/FreeKickPro-macOS.zip -d "$RUNNER_TEMP/mac"
+          find "$RUNNER_TEMP/mac" -path '*/Contents/MacOS/*' -type f -executable -exec file {} + | grep -F Mach-O
+          unzip -tq dist/FreeKickPro-Android.apk
+          unzip -Z1 dist/FreeKickPro-Android.apk > "$RUNNER_TEMP/apk-files"
+          grep -Fx AndroidManifest.xml "$RUNNER_TEMP/apk-files"
+          grep -E '^lib/arm64-v8a/.+[.]so$' "$RUNNER_TEMP/apk-files"
+          unzip -tq dist/FreeKickPro-Web.zip
+          test -s builds/web/index.html
+          test -s builds/web/index.pck
+          file builds/web/index.wasm | grep -F WebAssembly
+
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: FreeKickPro-Builds
+          if-no-files-found: error
           path: dist/
 
       - name: Move 'latest' tag to current commit
+        if: github.ref == 'refs/heads/main'
         run: |
           git tag -f latest
           git push origin -f refs/tags/latest
 
       - name: Update 'latest' GitHub Release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
@@ -126,3 +152,4 @@ jobs:
             dist/FreeKickPro-Linux.tar.gz
             dist/FreeKickPro-macOS.zip
             dist/FreeKickPro-Android.apk
+            dist/FreeKickPro-Web.zip

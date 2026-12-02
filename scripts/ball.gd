@@ -46,25 +46,31 @@ func kick(aim_direction: Vector3, power: float, hit_offset: Vector2) -> void:
 	var is_curved: bool = absf(hit_offset.x) > 0.15
 	trail_color = Color(1.0, 0.72, 0.18) if is_curved else Color(0.4, 0.9, 1.0)
 
+	apply_central_impulse(launch_velocity(aim_direction, power, hit_offset) * mass)
+	angular_velocity = launch_spin(power, hit_offset)
+
+func launch_velocity(aim_direction: Vector3, power: float, hit_offset: Vector2) -> Vector3:
 	var speed: float = lerpf(min_kick_speed, max_kick_speed, clampf(power, 0.0, 1.0))
 	var base_loft: float = lerpf(0.18, 0.42, power)
 	var loft_adjust: float = -hit_offset.y * 0.22
 
 	var launch_dir: Vector3 = aim_direction.normalized()
 	launch_dir.y = clampf(base_loft + loft_adjust, 0.04, 0.72)
-	launch_dir = launch_dir.normalized()
+	return launch_dir.normalized() * speed
 
-	apply_central_impulse(launch_dir * speed * mass)
+func launch_spin(power: float, hit_offset: Vector2) -> Vector3:
 
 	var side_spin: float = hit_offset.x * max_spin * power
 	var top_back_spin: float = -hit_offset.y * (max_spin * 0.45) * power
-	angular_velocity = Vector3(top_back_spin, side_spin, 0.0)
+	return Vector3(top_back_spin, side_spin, 0.0)
+
+func flight_force(spin: Vector3, velocity: Vector3) -> Vector3:
+	return spin.cross(velocity) * magnus_strength + wind_vector
 
 func _physics_process(_delta: float) -> void:
 	if not is_kicked:
 		return
-	var magnus_force: Vector3 = angular_velocity.cross(linear_velocity) * magnus_strength
-	apply_central_force(magnus_force + wind_vector)
+	apply_central_force(flight_force(angular_velocity, linear_velocity))
 	angular_velocity *= 0.996
 
 	if trail_points.is_empty() or trail_points[trail_points.size() - 1].distance_to(global_position) > 0.16:
