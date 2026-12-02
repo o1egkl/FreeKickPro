@@ -1,7 +1,8 @@
 extends Node3D
 
 const BallScript = preload("res://scripts/ball.gd")
-const STRIKE_CONTACT_TIME := 0.145
+const KickMotion = preload("res://scripts/kick_motion.gd")
+const ShotGuide = preload("res://scripts/shot_guide.gd")
 const GoalkeeperScript = preload("res://scripts/goalkeeper.gd")
 const HitPointWidgetScript = preload("res://scripts/hit_point_widget.gd")
 
@@ -11,7 +12,8 @@ var striker: Node3D
 var goalkeeper: CharacterBody3D
 var camera_pivot: Node3D
 var cam: Camera3D
-var aim_dots: Array[MeshInstance3D] = []
+var guide: ShotGuide
+var motion: KickMotion
 var wall_nodes: Array[Node3D] = []
 var wind_particles: CPUParticles3D
 var net_material: ShaderMaterial
@@ -59,7 +61,8 @@ func _ready() -> void:
 	net_material = StadiumBuilder.build_goal(self, _on_goal_zone_entered)
 	StadiumBuilder.build_stadium_surround(self)
 	_build_ball_striker_and_goalkeeper()
-	_build_camera_and_aim()
+	motion = KickMotion.new(striker)
+	_build_camera()
 	_build_vfx()
 	_build_ui()
 	sfx = SoundFx.new()
@@ -126,7 +129,7 @@ func _build_ball_striker_and_goalkeeper() -> void:
 	goalkeeper.add_child(gk_col)
 	add_child(goalkeeper)
 
-func _build_camera_and_aim() -> void:
+func _build_camera() -> void:
 	camera_pivot = Node3D.new()
 	add_child(camera_pivot)
 
@@ -134,21 +137,6 @@ func _build_camera_and_aim() -> void:
 	cam.fov = 36.0
 	cam.position = cam_base_pos
 	camera_pivot.add_child(cam)
-
-	var dot_mat := StandardMaterial3D.new()
-	dot_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dot_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-
-	dot_mat.albedo_color = Color(0.90, 0.87, 0.74, 0.54)
-	for i in range(3):
-		var dot := MeshInstance3D.new()
-		var mark := BoxMesh.new()
-		mark.size = Vector3(0.115, 0.004, 0.055)
-		mark.material = dot_mat
-		dot.mesh = mark
-		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		camera_pivot.add_child(dot)
-		aim_dots.append(dot)
 
 func _build_vfx() -> void:
 	wind_particles = CPUParticles3D.new()
@@ -199,6 +187,9 @@ func _build_ui() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	canvas.add_child(root)
+	guide = ShotGuide.new()
+	guide.camera = cam
+	root.add_child(guide)
 
 	var top_panel := PanelContainer.new()
 	top_panel.add_theme_stylebox_override("panel", _pill_style(6, Color(0.075, 0.08, 0.08, 0.66)))
@@ -408,7 +399,7 @@ func load_level(level_num: int) -> void:
 	power_bar.value = 0.0
 	power_fill_style.bg_color = Color(0.22, 0.88, 0.55)
 	aim_angle_deg = 0.0
-	_set_aim_visible(true)
+	guide.visible = true
 	result_panel.visible = false
 
 	var ball_pos := Vector3(level_config["angle_x"], 0.14, level_config["distance"])
@@ -423,7 +414,7 @@ func load_level(level_num: int) -> void:
 	cam.position = cam_base_pos
 	cam.look_at(Vector3(0.0, 1.15, 0.0), Vector3.UP)
 
-	_reset_striker(ball_pos)
+	motion.set_direction(ball_pos, _shot_direction())
 
 	var gk_x: float = 0.0
 	if level_config["wall_count"] > 0:
@@ -445,18 +436,6 @@ func load_level(level_num: int) -> void:
 	else:
 		wind_label.text = "Штиль"
 
-func _reset_striker(ball_pos: Vector3) -> void:
-	if striker == null:
-		return
-	var dir_to_goal := (Vector3(0.0, 0.0, 0.0) - Vector3(ball_pos.x, 0.0, ball_pos.z)).normalized()
-	var right_vec := Vector3(-dir_to_goal.z, 0.0, dir_to_goal.x).normalized()
-	striker.global_position = Vector3(ball_pos.x, 0.0, ball_pos.z) - dir_to_goal * 2.15 - right_vec * 1.48
-	striker.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
-	var ap: AnimationPlayer = striker.find_child("AnimationPlayer", true, false)
-	if ap != null and ap.has_animation("idle"):
-		ap.speed_scale = 1.0
-		ap.play("idle")
-
 func _update_wind_vfx(wx: float) -> void:
 	if wind_particles == null:
 		return
@@ -468,23 +447,41 @@ func _update_wind_vfx(wx: float) -> void:
 	wind_particles.initial_velocity_max = absf(wx) * 3.5
 	wind_particles.emitting = true
 
-func _set_aim_visible(vis: bool) -> void:
-	for dot in aim_dots:
-		dot.visible = vis
+func _shot_direction() -> Vector3:
+	var forward := -camera_pivot.global_basis.z
+	forward.y = 0
+	return forward.normalized().rotated(Vector3.UP, deg_to_rad(-aim_angle_deg))
 
 func _update_aim_preview() -> void:
-	var direction := -camera_pivot.global_basis.z
-	direction.y = 0.0
-	var power := power_value if is_charging else 0.5
-	var v: Vector3 = ball.launch_velocity(direction, power, hit_widget.hit_offset)
-	var spin: Vector3 = ball.launch_spin(power, hit_widget.hit_offset)
-	var pos := ball.global_position
-	var dt := 0.025
-	for dot in aim_dots:
-		v += ball.flight_force(spin, v) / ball.mass * dt
-		pos += v * dt
-		dot.global_position = Vector3(pos.x, 0.036, pos.z)
-		dot.visible = not is_shot_in_progress
+	if is_shot_in_progress:
+		return
+	guide.direction = _shot_direction()
+	guide.origin = Vector3(ball.position.x, 0.045, ball.position.z)
+	guide.arc.clear()
+	guide.has_crossing = false
+	if is_charging:
+		var pos := ball.global_position
+		var velocity: Vector3 = ball.launch_velocity(guide.direction, power_value, hit_widget.hit_offset)
+		var spin: Vector3 = ball.launch_spin(power_value, hit_widget.hit_offset)
+		var dt := 1.0 / Engine.physics_ticks_per_second
+		var gravity := Vector3.DOWN * float(ProjectSettings.get_setting("physics/3d/default_gravity"))
+		guide.arc.append(pos)
+		for tick in range(Engine.physics_ticks_per_second * 3):
+			var next := pos + velocity * dt
+			velocity = ball.flight_velocity(velocity, spin, gravity, dt)
+			spin *= ball.spin_retention(dt)
+			if next.z <= 0:
+				guide.crossing = pos.lerp(next, pos.z / (pos.z-next.z))
+				guide.has_crossing = guide.crossing.y >= 0.14
+				if guide.has_crossing:
+					guide.arc.append(guide.crossing)
+				break
+			if next.y < 0.14:
+				break
+			if tick % 2 == 1:
+				guide.arc.append(next)
+			pos = next
+	guide.queue_redraw()
 
 func _spawn_wall(ball_pos: Vector3) -> void:
 	for d in wall_nodes:
@@ -549,11 +546,7 @@ func _process(delta: float) -> void:
 			ball_contact.global_position = Vector3(ball.global_position.x, 0.005, ball.global_position.z)
 		cam_kick_punch = maxf(0.0, cam_kick_punch - delta * 2.5)
 		var shake := Vector3(sin(idle_cam_time * 45.0), cos(idle_cam_time * 38.0), 0.0) * cam_kick_punch * 0.055
-		if is_running_up:
-			var run_cam := cam_base_pos + Vector3(0.05, -0.05, -0.55)
-			cam.position = cam.position.lerp(run_cam, minf(delta * 4.0, 1.0))
-			cam.look_at(ball.global_position.lerp(Vector3(0.0, 1.2, 0.0), 0.65), Vector3.UP)
-		else:
+		if not is_running_up:
 			var target_cam := cam_base_pos + Vector3(-0.12, 0.18, -1.55) + shake
 			cam.position = cam.position.lerp(target_cam, minf(delta * 2.4, 1.0))
 			cam.look_at(Vector3(0.0, 1.3, 0.0), Vector3.UP)
@@ -574,17 +567,17 @@ func _process(delta: float) -> void:
 
 	if absf(input_dir) > 0.01:
 		aim_angle_deg = clampf(aim_angle_deg + input_dir * 34.0 * delta, -28.0, 28.0)
-		camera_pivot.look_at(Vector3(0.0, 1.2, 0.0), Vector3.UP)
-		camera_pivot.rotate_y(deg_to_rad(-aim_angle_deg))
+		motion.set_direction(ball.global_position, _shot_direction())
 		_update_aim_preview()
 
+	guide.queue_redraw()
 	if Input.is_action_just_pressed("ui_accept"):
 		_start_charge()
 	elif Input.is_action_just_released("ui_accept"):
 		_release_charge()
 
 	if is_charging:
-		power_value += power_dir * 1.15 * delta
+		power_value += power_dir * 0.80 * delta
 		if power_value >= 1.0:
 			power_value = 1.0
 			power_dir = -1.0
@@ -592,7 +585,7 @@ func _process(delta: float) -> void:
 			power_value = 0.15
 			power_dir = 1.0
 		_update_aim_preview()
-		power_bar.position = cam.unproject_position(ball.global_position) + Vector2(-48, -29)
+		power_bar.position = cam.unproject_position(ball.global_position) + Vector2(-48, -53)
 		power_bar.visible = true
 		power_bar.value = power_value * 100.0
 		var col := Color(0.22, 0.88, 0.55).lerp(Color(0.95, 0.8, 0.25), clampf(power_value * 1.4, 0.0, 1.0))
@@ -610,57 +603,21 @@ func _start_charge() -> void:
 func _release_charge() -> void:
 	if not is_charging or is_shot_in_progress:
 		return
+	_update_aim_preview()
 	is_charging = false
 	is_shot_in_progress = true
 	power_bar.visible = false
 	is_running_up = true
-	_set_aim_visible(false)
-
-	var captured_power: float = power_value
-	var captured_hit: Vector2 = hit_widget.hit_offset
-	var aim_dir: Vector3 = -camera_pivot.global_transform.basis.z
-	aim_dir.y = 0.0
-
 	if sfx != null:
 		sfx.play_whistle()
+	run_up = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	run_up.tween_method(motion.pose, 0.0, KickMotion.CONTACT, KickMotion.CONTACT)
+	run_up.tween_callback(_strike_ball.bind(_shot_direction(), power_value, hit_widget.hit_offset))
+	run_up.tween_method(motion.pose, KickMotion.CONTACT, KickMotion.END, KickMotion.END - KickMotion.CONTACT)
 
-	# Striker run-up -> strike
-	var ball_pos := ball.global_position
-	var strike_pos := Vector3(ball_pos.x, 0.0, ball_pos.z) - aim_dir.normalized() * 0.45 + Vector3(-aim_dir.z, 0.0, aim_dir.x).normalized() * -0.25
-	var s_ap: AnimationPlayer = striker.find_child("AnimationPlayer", true, false)
-	var skel := striker.find_child("Skeleton3D", true, false) as Skeleton3D
-	if s_ap != null and s_ap.has_animation("shoot") and skel != null:
-		var foot := skel.find_bone("foot_r")
-		if foot >= 0:
-			# Sample the contact pose in the oriented rig so angled free kicks
-			# plant the support foot in the same place relative to the ball.
-			s_ap.play("shoot")
-			s_ap.seek(STRIKE_CONTACT_TIME, true)
-			var ankle := skel.to_global(skel.get_bone_global_pose(foot).origin)
-			strike_pos = striker.global_position + ball_pos - ankle - aim_dir * 0.075
-			strike_pos.y = 0.0
-	if s_ap != null and s_ap.has_animation("jog"):
-		s_ap.speed_scale = 1.35
-		s_ap.play("jog")
-	var active_attempt := attempt_id
-	run_up = create_tween()
-	run_up.tween_property(striker, "global_position", strike_pos, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await run_up.finished
-
-	if attempt_id != active_attempt:
-		return
+func _strike_ball(aim_dir: Vector3, captured_power: float, captured_hit: Vector2) -> void:
 	is_running_up = false
-	if s_ap != null and s_ap.has_animation("shoot"):
-		s_ap.speed_scale = 1.3
-		s_ap.play("shoot")
-		s_ap.advance(0.0)
-		while s_ap.current_animation_position < STRIKE_CONTACT_TIME and s_ap.is_playing():
-			await get_tree().process_frame
-			if active_attempt != attempt_id:
-				return
-	if active_attempt != attempt_id:
-		return
-
+	guide.visible = false
 	cam_kick_punch = 1.0
 	if sfx != null:
 		sfx.play_kick()

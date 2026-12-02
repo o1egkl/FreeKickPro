@@ -16,6 +16,7 @@ var trail_color: Color = Color(0.35, 0.85, 1.0)
 func _ready() -> void:
 	freeze = true
 	mass = 0.45
+	custom_integrator = true
 	continuous_cd = true
 	_setup_trail()
 
@@ -67,11 +68,21 @@ func launch_spin(power: float, hit_offset: Vector2) -> Vector3:
 func flight_force(spin: Vector3, velocity: Vector3) -> Vector3:
 	return spin.cross(velocity) * magnus_strength + wind_vector
 
+# Shared free-flight step. The physics engine still resolves contact impulses.
+func flight_velocity(v: Vector3, spin: Vector3, gravity: Vector3, dt: float) -> Vector3:
+	return v * maxf(0, 1.0 - 0.1 * dt) + (gravity + flight_force(spin, v) / mass) * dt
+
+func spin_retention(dt: float) -> float:
+	return pow(0.996, dt * 60.0) * maxf(0, 1.0 - 0.1 * dt)
+
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if is_kicked:
+		state.linear_velocity = flight_velocity(state.linear_velocity, state.angular_velocity, state.total_gravity, state.step)
+		state.angular_velocity *= spin_retention(state.step)
+
 func _physics_process(_delta: float) -> void:
 	if not is_kicked:
 		return
-	apply_central_force(flight_force(angular_velocity, linear_velocity))
-	angular_velocity *= 0.996
 
 	if trail_points.is_empty() or trail_points[trail_points.size() - 1].distance_to(global_position) > 0.16:
 		trail_points.append(global_position)

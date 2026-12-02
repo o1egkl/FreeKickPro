@@ -30,5 +30,49 @@ func run() -> void:
 		push_error("Old goal advanced the manually selected level")
 		quit(1)
 		return
+	game.load_level(20)
+	game.aim_angle_deg = 12
+	game.motion.set_direction(game.ball.position, game._shot_direction())
+	var sk: Skeleton3D = game.motion.skeleton
+	var left: int = sk.find_bone("foot_l")
+	game.motion.pose(0.73)
+	var plant := sk.to_global(sk.get_bone_global_pose(left).origin)
+	for i in range(31):
+		game.motion.pose(0.73 + i / 60.0)
+		if plant.distance_to(sk.to_global(sk.get_bone_global_pose(left).origin)) > 0.01:
+			push_error("Support foot slid during the plant")
+			quit(1)
+			return
+	# Compare the preview to an actual clear flight, including wind and spin.
+	game.ball.collision_mask = 0
+	game._start_charge()
+	game.power_value = 0.67
+	game.hit_widget.hit_offset = Vector2(0.35, -0.12)
+	game._update_aim_preview()
+	var predicted: Vector3 = game.guide.crossing
+	game._release_charge()
+	if not game.guide.visible or not game.guide.has_crossing:
+		push_error("The locked guide must remain visible through the approach")
+		quit(1)
+		return
+	var previous: Vector3 = game.ball.position
+	var crossed := false
+	for tick in range(180):
+		await physics_frame
+		var pos: Vector3 = game.ball.position
+		if pos.z <= 0:
+			var actual := previous.lerp(pos, previous.z / (previous.z - pos.z))
+			crossed = actual.distance_to(predicted) < 0.03 and not game.guide.visible
+			break
+		previous = pos
+	if not crossed:
+		push_error("Free flight missed the predicted goal-plane crossing")
+		quit(1)
+		return
+	game.load_level(1)
+	await process_frame
+	game.queue_free()
+	await process_frame
+	print("PASS: planted boot, locked guide and predicted crossing")
 	print("PASS: cancelled run-up, fresh shot and cancelled goal transition")
 	quit(0)
