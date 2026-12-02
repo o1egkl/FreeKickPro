@@ -18,7 +18,7 @@ func run() -> void:
 
 	game._start_charge()
 	game._release_charge()
-	await create_timer(0.65).timeout
+	await create_timer(1.05).timeout
 	if not game.ball.is_kicked:
 		push_error("Fresh shot did not launch")
 		quit(1)

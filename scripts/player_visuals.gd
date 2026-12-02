@@ -75,7 +75,7 @@ static func create_player_rig(jersey_color: Color, shorts_color: Color, is_goalk
 
 static func _customize_glb_player(model: Node3D, jersey_color: Color, shorts_color: Color, is_goalkeeper: bool, variant_idx: int, is_striker: bool) -> void:
 	var skin_tints: Array[Color] = [
-		Color(0.82, 0.72, 0.66),
+		Color(0.72, 0.53, 0.41),
 		Color(0.72, 0.60, 0.51),
 		Color(0.48, 0.37, 0.30),
 		Color(0.79, 0.69, 0.61),
@@ -92,9 +92,12 @@ static func _customize_glb_player(model: Node3D, jersey_color: Color, shorts_col
 	var hair_col: Color = hair_cols[variant_idx % hair_cols.size()]
 
 	# Keep striped/numbered shirt texture on shirt mesh for authentic match look
-	_recolor_mesh(model, "kit_shirt", jersey_color, true)
-	_recolor_mesh(model, "kit_shorts", shorts_color, false)
-	_recolor_mesh(model, "kit_socks", jersey_color, false)
+	if is_striker:
+		_recolor_mesh(model, "kit_shirt", Color.WHITE, true, preload("res://assets/training_ground/training_shirt.webp"))
+	else:
+		_recolor_mesh(model, "kit_shirt", jersey_color, true)
+	_recolor_mesh(model, "kit_shorts", shorts_color, false, preload("res://assets/training_ground/ivory_shorts.webp"))
+	_recolor_mesh(model, "kit_socks", jersey_color.darkened(0.28), false)
 	_recolor_mesh(model, "kit_collar", Color(0.92, 0.94, 0.98) if not is_goalkeeper else Color(0.14, 0.14, 0.16), false)
 	_apply_body_hair_shader(model, skin_tint, hair_col)
 
@@ -142,7 +145,7 @@ void fragment() {
 	float top_mask = smoothstep(1.70, 1.73, bind_pos.y);
 	float back_mask = smoothstep(1.59, 1.63, bind_pos.y) * (1.0 - smoothstep(0.02, 0.065, bind_pos.z));
 	float hair_mask = clamp(max(top_mask, back_mask), 0.0, 1.0);
-	ALBEDO = mix(base, hair_col, hair_mask * 0.92);
+	ALBEDO = mix(base * 0.86, hair_col, hair_mask * 0.99);
 	if (has_norm_tex) {
 		NORMAL_MAP = texture(pores_norm, UV).rgb;
 		NORMAL_MAP_DEPTH = 0.55;
@@ -164,7 +167,7 @@ void fragment() {
 			sm.set_shader_parameter("pores_norm", orig.normal_texture)
 	mi.set_surface_override_material(0, sm)
 
-static func _recolor_mesh(model: Node3D, node_name: String, col: Color, keep_albedo_tex: bool) -> void:
+static func _recolor_mesh(model: Node3D, node_name: String, col: Color, keep_albedo_tex: bool, fabric: Texture2D = null) -> void:
 	var mi := model.find_child(node_name, true, false) as MeshInstance3D
 	if mi == null or mi.mesh == null:
 		return
@@ -172,10 +175,12 @@ static func _recolor_mesh(model: Node3D, node_name: String, col: Color, keep_alb
 		var orig := mi.mesh.surface_get_material(surf)
 		if orig is StandardMaterial3D:
 			var dup := (orig as StandardMaterial3D).duplicate() as StandardMaterial3D
-			if not keep_albedo_tex:
+			if fabric != null:
+				dup.albedo_texture = fabric
+			elif not keep_albedo_tex:
 				dup.albedo_texture = null
 			dup.albedo_color = col
-			dup.roughness = 0.74
+			dup.roughness = 0.92
 			dup.metallic = 0.0
 			mi.set_surface_override_material(surf, dup)
 

@@ -3,6 +3,12 @@
   "engine_version": "4.7.2-stable",
   "assets": [
     {
+      "category": "training_ground",
+      "target_dir": "res://assets/training_ground/",
+      "name": "Evening stand, mown turf, charcoal training shirt and ivory shorts",
+      "source": "Project artwork generated with ImageGen; shirt follows the existing player UV layout"
+    },
+    {
       "category": "ball",
       "target_dir": "res://assets/ball/",
       "name": "Poly Haven Football (CC0)",

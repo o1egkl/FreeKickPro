@@ -18,8 +18,9 @@ static func build_environment(parent: Node3D) -> void:
 		proc.ground_bottom_color = Color(0.12, 0.16, 0.12)
 		sky.sky_material = proc
 	e.sky = sky
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.36
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.72, 0.79, 0.9)
+	e.ambient_light_energy = 0.55
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
 	e.tonemap_exposure = 0.88
 	e.fog_enabled = true
@@ -27,7 +28,7 @@ static func build_environment(parent: Node3D) -> void:
 	e.fog_light_energy = 0.75
 	e.fog_density = 0.0022
 	e.fog_sky_affect = 0.15
-	e.glow_enabled = true
+	e.glow_enabled = false
 	e.glow_intensity = 0.3
 	e.glow_bloom = 0.06
 	e.glow_hdr_threshold = 1.05
@@ -35,8 +36,8 @@ static func build_environment(parent: Node3D) -> void:
 	parent.add_child(env)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-24.0, 38.0, 0.0)
-	sun.light_energy = 1.15
+	sun.rotation_degrees = Vector3(-18.0, -68.0, 0.0)
+	sun.light_energy = 0.84
 	sun.light_color = Color(1.0, 0.89, 0.74)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 85.0
@@ -63,7 +64,7 @@ static func build_pitch(parent: Node3D) -> void:
 	_build_pitch_markings(parent)
 
 static func _create_grass_material() -> ShaderMaterial:
-	var diff_tex := load("res://assets/textures/grass_diffuse_1k.jpg") as Texture2D
+	var diff_tex := load("res://assets/training_ground/mown_turf.webp") as Texture2D
 	var norm_tex := load("res://assets/textures/grass_nor_gl_1k.jpg") as Texture2D
 	var rough_tex := load("res://assets/textures/grass_rough_1k.jpg") as Texture2D
 
@@ -82,22 +83,30 @@ void fragment() {
 	bool in_pitch = abs(world_pos.x) <= 34.0 && world_pos.z >= 0.0 && world_pos.z <= 105.0;
 	float stripe = smoothstep(0.46, 0.54, fract(world_pos.z / 11.0));
 	float cross_s = smoothstep(0.45, 0.55, fract((world_pos.x + 34.0) / 11.33));
-	vec3 dark_tint = vec3(0.46, 0.66, 0.36);
-	vec3 light_tint = vec3(0.66, 0.85, 0.50);
-	vec3 apron_tint = vec3(0.32, 0.46, 0.25);
+	vec3 dark_tint = vec3(0.34, 0.46, 0.30);
+	vec3 light_tint = vec3(0.39, 0.51, 0.32);
+	vec3 apron_tint = vec3(0.29, 0.37, 0.24);
 	vec3 tint = mix(dark_tint, light_tint, stripe * 0.8 + cross_s * 0.12);
 	if (!in_pitch) {
 		tint = apron_tint;
 	}
 	if (has_textures) {
-		vec2 uv1 = world_pos.xz * 0.45;
-		vec2 uv2 = world_pos.xz * 0.13;
-		vec3 tex_a = mix(texture(grass_albedo, uv1).rgb, texture(grass_albedo, uv2).rgb, 0.42);
+		vec2 uv1 = world_pos.xz * 0.82;
+		vec2 uv2 = world_pos.xz * 0.29;
+		vec3 tex_a = mix(texture(grass_albedo, uv1).rgb, texture(grass_albedo, uv2).rgb, 0.21);
 		vec3 nrm_a = mix(texture(grass_normal, uv1).rgb, texture(grass_normal, uv2).rgb, 0.4);
 		float rgh = texture(grass_rough, uv1).r;
-		ALBEDO = tex_a * tint * 1.45;
+		float goalmouth = exp(-dot(world_pos.xz * vec2(0.23, 0.36), world_pos.xz * vec2(0.23, 0.36)));
+		float blades = dot(tex_a, vec3(0.30, 0.59, 0.11));
+		if (!OUTPUT_IS_SRGB) { blades = pow(max(blades, 0.001), 0.4545); }
+		float patch = smoothstep(0.15, 0.62, texture(grass_rough, uv2 * 0.48).r);
+		vec3 turf = mix(vec3(0.16, 0.21, 0.09), vec3(0.59, 0.58, 0.33), clamp((blades - 0.09) * 2.4, 0.0, 1.0));
+		turf *= 0.90 + 0.10 * stripe + 0.02 * cross_s + 0.15 * (patch - 0.5);
+		turf = mix(turf, vec3(0.43, 0.37, 0.20), goalmouth * patch * 0.5);
+		ALBEDO = OUTPUT_IS_SRGB ? turf : pow(turf, vec3(2.2));
+		EMISSION = ALBEDO * 0.19;
 		NORMAL_MAP = nrm_a;
-		NORMAL_MAP_DEPTH = 0.85;
+		NORMAL_MAP_DEPTH = 0.28;
 		ROUGHNESS = clamp(mix(0.76, 0.94, rgh), 0.72, 0.95);
 	} else {
 		ALBEDO = tint * 0.42;
@@ -143,7 +152,11 @@ static func smoothstep_f(e0: float, e1: float, x: float) -> float:
 static func _build_pitch_markings(parent: Node3D) -> void:
 	var lines_root := Node3D.new()
 	var line_mat := StandardMaterial3D.new()
-	line_mat.albedo_color = Color(0.92, 0.94, 0.95)
+	line_mat.albedo_color = Color(0.84, 0.84, 0.74, 0.67)
+	line_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	line_mat.albedo_texture = preload("res://assets/textures/grass_rough_1k.jpg")
+	line_mat.uv1_triplanar = true
+	line_mat.uv1_world_triplanar = true
 	line_mat.roughness = 0.85
 
 	var lw: float = 0.12
@@ -228,7 +241,7 @@ static func _add_arc(parent: Node3D, center: Vector3, radius: float, a0: float, 
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 
-static func build_goal(parent: Node3D, goal_area_callback: Callable) -> void:
+static func build_goal(parent: Node3D, goal_area_callback: Callable) -> ShaderMaterial:
 	var goal_body := StaticBody3D.new()
 	var custom_goal := AssetLoader.load_first_scene("res://assets/goal")
 
@@ -267,6 +280,9 @@ static func build_goal(parent: Node3D, goal_area_callback: Callable) -> void:
 
 	if custom_goal != null:
 		goal_body.add_child(custom_goal)
+		var stock_net := custom_goal.find_child("Goal net", true, false) as Node3D
+		if stock_net:
+			stock_net.visible = false
 	else:
 		var bar := MeshInstance3D.new()
 		var bar_cyl := CylinderMesh.new()
@@ -290,95 +306,59 @@ static func build_goal(parent: Node3D, goal_area_callback: Callable) -> void:
 	goal_area.add_child(area_col)
 	goal_area.body_entered.connect(goal_area_callback)
 	parent.add_child(goal_area)
+	return _build_training_net(goal_body)
+
+static func _build_training_net(parent: Node3D) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://scripts/training_net.gdshader")
+	# Horizontal UV units are metres on each panel, keeping the mesh square.
+	for panel in range(4):
+		var surface := MeshInstance3D.new()
+		var mesh := PlaneMesh.new()
+		mesh.subdivide_width = 40
+		mesh.subdivide_depth = 20
+		match panel:
+			0:
+				mesh.size = Vector2(7.32, 2.44)
+				surface.rotation.x = PI / 2
+				surface.position = Vector3(0, 1.22, -1.55)
+			1:
+				mesh.size = Vector2(7.32, 1.55)
+				surface.position = Vector3(0, 2.44, -0.775)
+			_:
+				mesh.size = Vector2(2.44, 1.55)
+				surface.rotation.z = PI / 2
+				surface.position = Vector3(-3.66 if panel == 2 else 3.66, 1.22, -0.775)
+		mesh.material = material
+		surface.mesh = mesh
+		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(surface)
+	return material
 
 static func build_stadium_surround(parent: Node3D) -> void:
-	var custom_stadium := AssetLoader.load_first_scene("res://assets/stadiums")
-	if custom_stadium != null:
-		for hide_name in ["Pitch", "Goals", "Pitch surround"]:
-			var hn := custom_stadium.find_child(hide_name, true, false)
-			if hn:
-				hn.visible = false
-		_style_loaded_stadium(custom_stadium)
-		custom_stadium.rotation_degrees.y = 90.0
-		custom_stadium.position = Vector3(0.0, -0.04, 52.5)
-		parent.add_child(custom_stadium)
-		return
-
-	var stad := Node3D.new()
-	parent.add_child(stad)
-
-static func _style_loaded_stadium(stadium: Node3D) -> void:
-	var led_shader := Shader.new()
-	led_shader.code = """
+	# The far stand is a world-space scenic plate. Keep its base behind the
+	# playing surface so the 3D goal and players occlude it from every spot.
+	var material := ShaderMaterial.new()
+	var sky_blend := Shader.new()
+	sky_blend.code = """
 shader_type spatial;
-varying vec3 world_pos;
-void vertex() { world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+render_mode unshaded, cull_disabled, fog_disabled;
+uniform sampler2D stand : source_color, filter_linear_mipmap_anisotropic;
 void fragment() {
-	float seg = step(0.35, fract((world_pos.x + world_pos.z) * 0.08));
-	vec3 col = mix(vec3(0.04, 0.14, 0.42), vec3(0.08, 0.62, 0.90), seg);
-	ALBEDO = col;
-	EMISSION = col * 0.85;
+	ALBEDO = texture(stand, UV).rgb;
+	ALPHA = smoothstep(0.0, 0.30, UV.y);
 }
 """
-	var led_mat := ShaderMaterial.new()
-	led_mat.shader = led_shader
-
-	# Moody, high-contrast spectator bowl so the white goal and net pop cleanly
-	var crowd_shader := Shader.new()
-	crowd_shader.code = """
-shader_type spatial;
-varying vec3 world_pos;
-void vertex() { world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-void fragment() {
-	float rx = world_pos.x * 3.1;
-	float rz = world_pos.z * 3.1;
-	float ry = world_pos.y * 2.1;
-	float col_coord = rx + rz * 0.37;
-	float seat = fract(col_coord);
-	float row = fract(ry);
-	float h = fract(sin(dot(floor(vec2(col_coord, ry)), vec2(12.9898, 78.233))) * 43758.5453);
-	vec3 empty_seat = vec3(0.045, 0.085, 0.19);
-	vec3 fan_a = vec3(0.42, 0.11, 0.12);
-	vec3 fan_b = vec3(0.42, 0.44, 0.48);
-	vec3 fan_c = vec3(0.11, 0.24, 0.52);
-	vec3 fan_d = vec3(0.45, 0.35, 0.14);
-	vec3 fan = h < 0.28 ? fan_a : (h < 0.52 ? fan_b : (h < 0.8 ? fan_c : fan_d));
-	bool is_fan = h > 0.25 && row > 0.2 && seat > 0.18 && seat < 0.82;
-	vec3 col = is_fan ? mix(fan, empty_seat, 0.28) : empty_seat;
-	col *= 0.48 + row * 0.45;
-	ALBEDO = col;
-	ROUGHNESS = 0.9;
-}
-"""
-	var crowd_mat := ShaderMaterial.new()
-	crowd_mat.shader = crowd_shader
-
-	var glass_mat := StandardMaterial3D.new()
-	glass_mat.albedo_color = Color(0.06, 0.1, 0.16)
-	glass_mat.metallic = 0.72
-	glass_mat.roughness = 0.18
-
-	var queue: Array[Node] = [stadium]
-	while not queue.is_empty():
-		var n: Node = queue.pop_front()
-		for c in n.get_children():
-			queue.append(c)
-		if n is MeshInstance3D and n.mesh != null:
-			var nm := n.name.to_lower()
-			if "perimeter" in nm:
-				n.material_override = led_mat
-			elif "tier" in nm:
-				for s in range(n.mesh.get_surface_count()):
-					n.set_surface_override_material(s, crowd_mat)
-			elif "hospitality glass" in nm:
-				n.material_override = glass_mat
-			elif "floodlight" in nm:
-				for s in range(n.mesh.get_surface_count()):
-					var m: Material = n.mesh.surface_get_material(s)
-					if m and "lamp" in m.resource_name.to_lower():
-						var lm := StandardMaterial3D.new()
-						lm.albedo_color = Color(1.0, 0.96, 0.85)
-						lm.emission_enabled = true
-						lm.emission = Color(1.0, 0.92, 0.75)
-						lm.emission_energy_multiplier = 3.0
-						n.set_surface_override_material(s, lm)
+	material.shader = sky_blend
+	material.set_shader_parameter("stand", preload("res://assets/training_ground/evening_stand.webp"))
+	var elevation := QuadMesh.new()
+	elevation.size = Vector2(44.0, 14.67)
+	elevation.material = material
+	for section in range(-2, 3):
+		var stand := MeshInstance3D.new()
+		stand.mesh = elevation
+		stand.position = Vector3(section * 44.0, 6.95, -17.0)
+		if absi(section) % 2 == 1:
+			stand.scale.x = -1.0
+		stand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(stand)

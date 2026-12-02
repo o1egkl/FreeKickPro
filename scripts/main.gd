@@ -1,6 +1,7 @@
 extends Node3D
 
 const BallScript = preload("res://scripts/ball.gd")
+const STRIKE_CONTACT_TIME := 0.145
 const GoalkeeperScript = preload("res://scripts/goalkeeper.gd")
 const HitPointWidgetScript = preload("res://scripts/hit_point_widget.gd")
 
@@ -13,7 +14,8 @@ var cam: Camera3D
 var aim_dots: Array[MeshInstance3D] = []
 var wall_nodes: Array[Node3D] = []
 var wind_particles: CPUParticles3D
-var goal_particles: CPUParticles3D
+var net_material: ShaderMaterial
+var net_recoil: Tween
 var kick_particles: CPUParticles3D
 var sfx: SoundFx
 
@@ -37,6 +39,10 @@ var result_panel: PanelContainer
 var result_label: Label
 var power_bar: ProgressBar
 var power_fill_style: StyleBoxFlat
+var controls_panel: Control
+var spin_panel: Control
+var controls_toggle: Button
+var desktop_help: Label
 var hit_widget: Control
 var kick_btn: Button
 var is_charging: bool = false
@@ -44,13 +50,13 @@ var power_value: float = 0.0
 var power_dir: float = 1.0
 var aim_left_held: bool = false
 var aim_right_held: bool = false
-var cam_base_pos: Vector3 = Vector3(1.15, 2.05, 4.85)
+var cam_base_pos: Vector3 = Vector3(0.3, 1.60, 6.9)
 var cam_kick_punch: float = 0.0
 
 func _ready() -> void:
 	StadiumBuilder.build_environment(self)
 	StadiumBuilder.build_pitch(self)
-	StadiumBuilder.build_goal(self, _on_goal_zone_entered)
+	net_material = StadiumBuilder.build_goal(self, _on_goal_zone_entered)
 	StadiumBuilder.build_stadium_surround(self)
 	_build_ball_striker_and_goalkeeper()
 	_build_camera_and_aim()
@@ -66,16 +72,15 @@ func _exit_tree() -> void:
 func _build_ball_striker_and_goalkeeper() -> void:
 	ball = RigidBody3D.new()
 	ball.set_script(BallScript)
-	var custom_ball := AssetLoader.load_first_scene("res://assets/ball")
-	if custom_ball != null:
-		ball.add_child(AssetLoader.normalize_ball_scene(custom_ball, 0.14))
-	else:
-		var b_mesh := MeshInstance3D.new()
-		var sph := SphereMesh.new()
-		sph.radius = 0.14
-		sph.height = 0.28
-		b_mesh.mesh = sph
-		ball.add_child(b_mesh)
+	var shell := SphereMesh.new()
+	shell.radius = 0.14
+	shell.height = 0.28
+	var leather := ShaderMaterial.new()
+	leather.shader = preload("res://scripts/match_ball.gdshader")
+	shell.material = leather
+	var visual := MeshInstance3D.new()
+	visual.mesh = shell
+	ball.add_child(visual)
 
 	var b_col := CollisionShape3D.new()
 	var b_shape := SphereShape3D.new()
@@ -94,7 +99,7 @@ func _build_ball_striker_and_goalkeeper() -> void:
 
 	striker = PlayerVisuals.create_player_rig(
 		Color(0.95, 0.26, 0.24),
-		Color(0.94, 0.95, 0.97),
+		Color(0.79, 0.78, 0.74),
 		false,
 		0,
 		true
@@ -126,31 +131,21 @@ func _build_camera_and_aim() -> void:
 	add_child(camera_pivot)
 
 	cam = Camera3D.new()
-	cam.fov = 50.0
+	cam.fov = 36.0
 	cam.position = cam_base_pos
 	camera_pivot.add_child(cam)
 
 	var dot_mat := StandardMaterial3D.new()
 	dot_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dot_mat.albedo_color = Color(1.0, 0.92, 0.65, 0.92)
 	dot_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
-	var outline := StandardMaterial3D.new()
-	outline.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	outline.albedo_color = Color(0.07, 0.09, 0.12)
-	outline.cull_mode = BaseMaterial3D.CULL_FRONT
-	outline.grow = true
-	outline.grow_amount = 0.015
-	dot_mat.next_pass = outline
-
-	for i in range(16):
+	dot_mat.albedo_color = Color(0.90, 0.87, 0.74, 0.54)
+	for i in range(3):
 		var dot := MeshInstance3D.new()
-		var sph := SphereMesh.new()
-		var r: float = lerpf(0.052, 0.034, float(i) / 15.0)
-		sph.radius = r
-		sph.height = r * 2.0
-		sph.material = dot_mat
-		dot.mesh = sph
+		var mark := BoxMesh.new()
+		mark.size = Vector3(0.115, 0.004, 0.055)
+		mark.material = dot_mat
+		dot.mesh = mark
 		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		camera_pivot.add_child(dot)
 		aim_dots.append(dot)
@@ -181,12 +176,12 @@ func _build_vfx() -> void:
 	kick_particles = CPUParticles3D.new()
 	kick_particles.one_shot = true
 	kick_particles.explosiveness = 0.95
-	kick_particles.amount = 22
+	kick_particles.amount = 9
 	kick_particles.lifetime = 0.55
 	kick_particles.direction = Vector3(0.0, 0.6, -1.0)
 	kick_particles.spread = 48.0
 	kick_particles.initial_velocity_min = 2.0
-	kick_particles.initial_velocity_max = 5.5
+	kick_particles.initial_velocity_max = 2.5
 	kick_particles.gravity = Vector3(0.0, -9.8, 0.0)
 	var kp_mesh := SphereMesh.new()
 	kp_mesh.radius = 0.032
@@ -198,28 +193,6 @@ func _build_vfx() -> void:
 	kick_particles.emitting = false
 	add_child(kick_particles)
 
-	goal_particles = CPUParticles3D.new()
-	goal_particles.one_shot = true
-	goal_particles.explosiveness = 0.9
-	goal_particles.amount = 48
-	goal_particles.lifetime = 1.4
-	goal_particles.direction = Vector3(0.0, 1.0, 0.3)
-	goal_particles.spread = 75.0
-	goal_particles.initial_velocity_min = 4.0
-	goal_particles.initial_velocity_max = 9.0
-	goal_particles.gravity = Vector3(0.0, -6.5, 0.0)
-	var gp_mesh := BoxMesh.new()
-	gp_mesh.size = Vector3(0.09, 0.09, 0.03)
-	var gp_mat := StandardMaterial3D.new()
-	gp_mat.albedo_color = Color(1.0, 0.88, 0.25)
-	gp_mat.emission_enabled = true
-	gp_mat.emission = Color(1.0, 0.82, 0.2)
-	gp_mat.emission_energy_multiplier = 1.3
-	gp_mesh.material = gp_mat
-	goal_particles.mesh = gp_mesh
-	goal_particles.emitting = false
-	add_child(goal_particles)
-
 func _build_ui() -> void:
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
@@ -228,7 +201,7 @@ func _build_ui() -> void:
 	canvas.add_child(root)
 
 	var top_panel := PanelContainer.new()
-	top_panel.add_theme_stylebox_override("panel", _pill_style(20, Color(0.07, 0.1, 0.15, 0.76)))
+	top_panel.add_theme_stylebox_override("panel", _pill_style(6, Color(0.075, 0.08, 0.08, 0.66)))
 	top_panel.position = Vector2(22, 18)
 	root.add_child(top_panel)
 
@@ -260,7 +233,7 @@ func _build_ui() -> void:
 
 	wind_label = Label.new()
 	wind_label.add_theme_font_size_override("font_size", 15)
-	wind_label.add_theme_color_override("font_color", Color(0.45, 0.92, 0.68))
+	wind_label.add_theme_color_override("font_color", Color(0.91, 0.89, 0.84))
 	top_bar.add_child(wind_label)
 
 	result_panel = PanelContainer.new()
@@ -344,6 +317,25 @@ func _build_ui() -> void:
 	center_btn.pressed.connect(func(): hit_widget.reset_to_center())
 	right_box.add_child(center_btn)
 
+	desktop_help = Label.new()
+	desktop_help.text = "A/D — прицел · Пробел — удар"
+	desktop_help.add_theme_font_size_override("font_size", 15)
+	left_box.add_child(desktop_help)
+	controls_panel = left_box
+	spin_panel = right_box
+	controls_toggle = _styled_button("Управление", Vector2(104, 28), Color(0.09, 0.11, 0.12, 0.45), 5)
+	top_bar.add_child(controls_toggle)
+	controls_toggle.focus_mode = Control.FOCUS_NONE
+	controls_toggle.tooltip_text = "A/D — прицел, пробел — удар. Открыть кнопки и точку удара."
+	controls_toggle.pressed.connect(func(): _show_controls(not spin_panel.visible))
+	# The power gauge floats above the ball while the player holds the kick.
+	power_bar.reparent(root)
+	power_bar.custom_minimum_size = Vector2(96, 6)
+	power_bar.size = power_bar.custom_minimum_size
+	power_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	power_bar.visible = false
+	_show_controls(DisplayServer.is_touchscreen_available())
+
 	var rotate_hint := PanelContainer.new()
 	rotate_hint.add_theme_stylebox_override("panel", _pill_style(20, Color(0.06, 0.09, 0.14, 0.9)))
 	root.add_child(rotate_hint)
@@ -356,6 +348,12 @@ func _build_ui() -> void:
 		rotate_hint.visible = root.size.y > root.size.x
 	root.resized.connect(update_orientation)
 	update_orientation.call()
+
+func _show_controls(show_panels: bool) -> void:
+	controls_panel.visible = show_panels
+	spin_panel.visible = show_panels
+	desktop_help.visible = not DisplayServer.is_touchscreen_available()
+	controls_toggle.text = "Скрыть" if show_panels else "Управление"
 
 func _pill_style(radius: int, col: Color) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -390,6 +388,9 @@ func _styled_button(text_str: String, min_sz: Vector2, base_col: Color, radius: 
 func load_level(level_num: int) -> void:
 	Engine.time_scale = 1.0
 	attempt_id += 1
+	if net_recoil:
+		net_recoil.kill()
+	net_material.set_shader_parameter("displacement", 0.0)
 	if run_up != null:
 		run_up.kill()
 		run_up = null
@@ -403,6 +404,7 @@ func load_level(level_num: int) -> void:
 	is_charging = false
 	power_value = 0.0
 	cam_kick_punch = 0.0
+	power_bar.visible = false
 	power_bar.value = 0.0
 	power_fill_style.bg_color = Color(0.22, 0.88, 0.55)
 	aim_angle_deg = 0.0
@@ -432,22 +434,24 @@ func load_level(level_num: int) -> void:
 	_update_aim_preview()
 	_update_wind_vfx(level_config["wind_x"])
 
-	level_label.text = "LVL %d / 30" % current_level
-	info_label.text = "• %.0fм • Стенка %d" % [level_config["distance"], level_config["wall_count"]]
+	level_label.text = "%02d / 30" % current_level
+	info_label.text = "%.0f м" % level_config["distance"]
+	if level_config["wall_count"] > 0:
+		info_label.text += "   Стенка %d" % level_config["wall_count"]
 	var wx: float = level_config["wind_x"]
 	if absf(wx) > 0.1:
 		var arrow: String = "→" if wx > 0.0 else "←"
 		wind_label.text = "• ВЕТЕР %s %.1f" % [arrow, absf(wx)]
 	else:
-		wind_label.text = "• ШТИЛЬ"
+		wind_label.text = "Штиль"
 
 func _reset_striker(ball_pos: Vector3) -> void:
 	if striker == null:
 		return
 	var dir_to_goal := (Vector3(0.0, 0.0, 0.0) - Vector3(ball_pos.x, 0.0, ball_pos.z)).normalized()
 	var right_vec := Vector3(-dir_to_goal.z, 0.0, dir_to_goal.x).normalized()
-	striker.global_position = Vector3(ball_pos.x, 0.0, ball_pos.z) - dir_to_goal * 2.15 - right_vec * 0.95
-	striker.look_at(Vector3(ball_pos.x, 0.0, ball_pos.z), Vector3.UP)
+	striker.global_position = Vector3(ball_pos.x, 0.0, ball_pos.z) - dir_to_goal * 2.15 - right_vec * 1.48
+	striker.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
 	var ap: AnimationPlayer = striker.find_child("AnimationPlayer", true, false)
 	if ap != null and ap.has_animation("idle"):
 		ap.speed_scale = 1.0
@@ -475,14 +479,12 @@ func _update_aim_preview() -> void:
 	var v: Vector3 = ball.launch_velocity(direction, power, hit_widget.hit_offset)
 	var spin: Vector3 = ball.launch_spin(power, hit_widget.hit_offset)
 	var pos := ball.global_position
-	var dt := 1.0 / Engine.physics_ticks_per_second
+	var dt := 0.025
 	for dot in aim_dots:
-		for step in range(2):
-			v += (ball.get_gravity() + ball.flight_force(spin, v) / ball.mass) * dt
-			pos += v * dt
-			spin *= 0.996
-		dot.global_position = pos
-		dot.visible = not is_shot_in_progress and pos.y >= 0.14 and pos.z > 0.0
+		v += ball.flight_force(spin, v) / ball.mass * dt
+		pos += v * dt
+		dot.global_position = Vector3(pos.x, 0.036, pos.z)
+		dot.visible = not is_shot_in_progress
 
 func _spawn_wall(ball_pos: Vector3) -> void:
 	for d in wall_nodes:
@@ -552,7 +554,7 @@ func _process(delta: float) -> void:
 			cam.position = cam.position.lerp(run_cam, minf(delta * 4.0, 1.0))
 			cam.look_at(ball.global_position.lerp(Vector3(0.0, 1.2, 0.0), 0.65), Vector3.UP)
 		else:
-			var target_cam := cam_base_pos + Vector3(-0.25, 0.45, -3.1) + shake
+			var target_cam := cam_base_pos + Vector3(-0.12, 0.18, -1.55) + shake
 			cam.position = cam.position.lerp(target_cam, minf(delta * 2.4, 1.0))
 			cam.look_at(Vector3(0.0, 1.3, 0.0), Vector3.UP)
 		idle_cam_time += delta
@@ -590,6 +592,8 @@ func _process(delta: float) -> void:
 			power_value = 0.15
 			power_dir = 1.0
 		_update_aim_preview()
+		power_bar.position = cam.unproject_position(ball.global_position) + Vector2(-48, -29)
+		power_bar.visible = true
 		power_bar.value = power_value * 100.0
 		var col := Color(0.22, 0.88, 0.55).lerp(Color(0.95, 0.8, 0.25), clampf(power_value * 1.4, 0.0, 1.0))
 		if power_value > 0.7:
@@ -608,6 +612,7 @@ func _release_charge() -> void:
 		return
 	is_charging = false
 	is_shot_in_progress = true
+	power_bar.visible = false
 	is_running_up = true
 	_set_aim_visible(false)
 
@@ -623,12 +628,23 @@ func _release_charge() -> void:
 	var ball_pos := ball.global_position
 	var strike_pos := Vector3(ball_pos.x, 0.0, ball_pos.z) - aim_dir.normalized() * 0.45 + Vector3(-aim_dir.z, 0.0, aim_dir.x).normalized() * -0.25
 	var s_ap: AnimationPlayer = striker.find_child("AnimationPlayer", true, false)
+	var skel := striker.find_child("Skeleton3D", true, false) as Skeleton3D
+	if s_ap != null and s_ap.has_animation("shoot") and skel != null:
+		var foot := skel.find_bone("foot_r")
+		if foot >= 0:
+			# Sample the contact pose in the oriented rig so angled free kicks
+			# plant the support foot in the same place relative to the ball.
+			s_ap.play("shoot")
+			s_ap.seek(STRIKE_CONTACT_TIME, true)
+			var ankle := skel.to_global(skel.get_bone_global_pose(foot).origin)
+			strike_pos = striker.global_position + ball_pos - ankle - aim_dir * 0.075
+			strike_pos.y = 0.0
 	if s_ap != null and s_ap.has_animation("jog"):
 		s_ap.speed_scale = 1.35
 		s_ap.play("jog")
 	var active_attempt := attempt_id
 	run_up = create_tween()
-	run_up.tween_property(striker, "global_position", strike_pos, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	run_up.tween_property(striker, "global_position", strike_pos, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await run_up.finished
 
 	if attempt_id != active_attempt:
@@ -637,7 +653,11 @@ func _release_charge() -> void:
 	if s_ap != null and s_ap.has_animation("shoot"):
 		s_ap.speed_scale = 1.3
 		s_ap.play("shoot")
-	await get_tree().create_timer(0.14).timeout
+		s_ap.advance(0.0)
+		while s_ap.current_animation_position < STRIKE_CONTACT_TIME and s_ap.is_playing():
+			await get_tree().process_frame
+			if active_attempt != attempt_id:
+				return
 	if active_attempt != attempt_id:
 		return
 
@@ -670,9 +690,10 @@ func _on_goal_zone_entered(body: Node3D) -> void:
 	shot_resolved = true
 	if sfx != null:
 		sfx.play_goal_cheer()
-	goal_particles.global_position = ball.global_position
-	goal_particles.restart()
-	goal_particles.emitting = true
+	net_material.set_shader_parameter("impact", Vector2(ball.position.x, ball.position.y))
+	net_recoil = create_tween()
+	net_recoil.tween_property(net_material, "shader_parameter/displacement", 0.44, 0.10)
+	net_recoil.tween_property(net_material, "shader_parameter/displacement", 0.0, 0.65).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 	var top_corner: bool = absf(ball.global_position.x) > 2.2 and ball.global_position.y > 1.55
 	result_panel.visible = true

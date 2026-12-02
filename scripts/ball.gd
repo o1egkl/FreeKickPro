@@ -44,7 +44,7 @@ func kick(aim_direction: Vector3, power: float, hit_offset: Vector2) -> void:
 		trail_points.append(global_position)
 
 	var is_curved: bool = absf(hit_offset.x) > 0.15
-	trail_color = Color(1.0, 0.72, 0.18) if is_curved else Color(0.4, 0.9, 1.0)
+	trail_color = Color(0.76, 0.72, 0.61) if is_curved else Color(0.78, 0.76, 0.70)
 
 	apply_central_impulse(launch_velocity(aim_direction, power, hit_offset) * mass)
 	angular_velocity = launch_spin(power, hit_offset)
@@ -90,8 +90,8 @@ func _redraw_trail() -> void:
 	for i in range(n):
 		var t: float = float(i) / float(n - 1)
 		var p: Vector3 = trail_points[i]
-		var half_w: float = lerpf(0.015, 0.11, t)
-		var c := Color(trail_color.r, trail_color.g, trail_color.b, t * 0.68)
+		var half_w: float = lerpf(0.006, 0.028, t)
+		var c := Color(trail_color.r, trail_color.g, trail_color.b, t * 0.16)
 		trail_imm.surface_set_color(c)
 		trail_imm.surface_add_vertex(p + Vector3(-half_w, 0.0, 0.0))
 		trail_imm.surface_set_color(c)
