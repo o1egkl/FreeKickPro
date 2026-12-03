@@ -1,0 +1,134 @@
+name: Play the newest release on Pages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  # Also catch releases published by GITHUB_TOKEN or tagged at older commits.
+  schedule:
+    - cron: "17,47 * * * *"
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Request deployment from the Pages environment's allowed branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+  select:
+    if: github.event_name != 'release' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      key: ${{ steps.release.outputs.key }}
+      asset: ${{ steps.release.outputs.asset }}
+      changed: ${{ steps.release.outputs.changed }}
+    steps:
+      - id: release
+        name: Compare newest publication with the deployed game
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -e 'flatten | map(select(.draft == false)) | max_by([.published_at,.id])' > release.json
+          tag=$(jq -r .tag_name release.json)
+          asset=$(jq -c '[.assets[] | select(.name == "FreeKickPro-Web.zip" and .state == "uploaded")][0] // {}' release.json)
+          id=$(jq -r '.id // 0' <<< "$asset")
+          key="$(jq -r .id release.json)-$id"
+          base=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)
+          current=$(curl -fsSL --retry 2 "${base%/}/release.json?v=$GITHUB_RUN_ID" | jq -r .key) || current=""
+          changed=true
+          if [[ "$current" == "$key" ]]; then changed=false; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "asset=$id" >> "$GITHUB_OUTPUT"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "Release: $tag, publication key: $key, deployment needed: $changed" >> "$GITHUB_STEP_SUMMARY"
+
+  prepare:
+    needs: select
+    if: needs.select.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.select.outputs.tag }}
+      KEY: ${{ needs.select.outputs.key }}
+      ASSET: ${{ needs.select.outputs.asset }}
+    steps:
+      - name: Download the release Web build
+        if: env.ASSET != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" > game.zip
+          unzip -tq game.zip
+          unzip -q game.zip -d "site/play/$KEY"
+      - uses: actions/checkout@v4
+        if: env.ASSET == '0'
+        with:
+          ref: refs/tags/${{ needs.select.outputs.tag }}
+          path: source
+          persist-credentials: false
+      - name: Export the tagged game when a release has no Web archive
+        if: env.ASSET == '0'
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/4.7.2-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/editor.zip
+          unzip -q /tmp/editor.zip -d /tmp/editor
+          godot=/tmp/editor/Godot_v4.7.2-stable_linux.x86_64
+          curl -fsSL --retry 3 "$base/Godot_v4.7.2-stable_export_templates.tpz" -o /tmp/templates.tpz
+          templates="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$templates" "site/play/$KEY"
+          unzip -qj /tmp/templates.tpz 'templates/web*' -d "$templates"
+          if ! grep -Fxq 'name="Web"' source/export_presets.cfg; then
+            preset=$(grep -Ec '^\[preset\.[0-9]+\]$' source/export_presets.cfg)
+            printf '\n[preset.%s]\nname="Web"\nplatform="Web"\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\n[preset.%s.options]\nvariant/thread_support=false\n' "$preset" "$preset" >> source/export_presets.cfg
+          fi
+          "$godot" --headless --path source --import
+          "$godot" --headless --path source --export-release Web "$PWD/site/play/$KEY/index.html"
+      - name: Prepare versioned game and permanent entry point
+        run: |
+          for file in index.html index.js index.pck index.wasm; do test -s "site/play/$KEY/$file"; done
+          jq -n --arg key "$KEY" --arg tag "$TAG" '{key:$key,tag:$tag}' > site/release.json
+          printf '<!doctype html><html lang="ru"><meta charset="utf-8"><title>FreeKickPro</title><meta http-equiv="refresh" content="0;url=play/%s/"><a href="play/%s/">Играть в FreeKickPro</a></html>\n' "$KEY" "$KEY" > site/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: [select, prepare]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages-release-deployment
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Check that the prepared release is still newest
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.select.outputs.key }}
+        run: |
+          current=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -r 'flatten | map(select(.draft == false)) | max_by([.published_at,.id]) | "\(.id)-\([.assets[] | select(.name == "FreeKickPro-Web.zip" and .state == "uploaded")][0].id // 0)"')
+          if [[ "$current" == "$EXPECTED" ]]; then echo "publish=true" >> "$GITHUB_OUTPUT"; fi
+      - id: publish
+        if: steps.check.outputs.publish == 'true'
+        uses: actions/deploy-pages@v4
