@@ -1,8 +1,11 @@
-name: Play the newest release on Pages
+name: Publish release and branch games on Pages
 
 on:
   release:
     types: [published]
+  workflow_run:
+    workflows: ["Build & Update Executables"]
+    types: [completed]
   workflow_dispatch:
   # Also catch releases published by GITHUB_TOKEN or tagged at older commits.
   schedule:
@@ -32,6 +35,8 @@ jobs:
       tag: ${{ steps.release.outputs.tag }}
       key: ${{ steps.release.outputs.key }}
       asset: ${{ steps.release.outputs.asset }}
+      branches: ${{ steps.release.outputs.branches }}
+      targets: ${{ steps.release.outputs.targets }}
       changed: ${{ steps.release.outputs.changed }}
     steps:
       - id: release
@@ -46,9 +51,16 @@ jobs:
           id=$(jq -r '.id // 0' <<< "$asset")
           key="$(jq -r .id release.json)-$id"
           base=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)
-          current=$(curl -fsSL --retry 2 "${base%/}/release.json?v=$GITHUB_RUN_ID" | jq -r .key) || current=""
+          branches=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/branches?per_page=100" |
+            jq -c 'flatten | map({name,sha:.commit.sha}) | sort_by(.name)')
+          targets=$(jq -cn --argjson branches "$branches" --arg key "$key" --arg ref "refs/tags/$tag" --arg asset "$id" '
+            [{key:$key,ref:$ref,asset:$asset}] +
+            ($branches | unique_by(.sha) | map({key:.sha,ref:.sha,asset:"0"}))')
+          echo "branches=$branches" >> "$GITHUB_OUTPUT"
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          current=$(curl -fsSL --retry 2 "${base%/}/release.json?v=$GITHUB_RUN_ID") || current="{}"
           changed=true
-          if [[ "$current" == "$key" ]]; then changed=false; fi
+          if jq -e --arg key "$key" --argjson branches "$branches" '.key == $key and .branches == $branches' <<< "$current" >/dev/null; then changed=false; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "asset=$id" >> "$GITHUB_OUTPUT"
           echo "key=$key" >> "$GITHUB_OUTPUT"
@@ -56,15 +68,19 @@ jobs:
           echo "Release: $tag, publication key: $key, deployment needed: $changed" >> "$GITHUB_STEP_SUMMARY"
 
   prepare:
+    name: Prepare Web build ${{ matrix.target.ref }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.select.outputs.targets) }}
     needs: select
     if: needs.select.outputs.changed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     env:
-      TAG: ${{ needs.select.outputs.tag }}
-      KEY: ${{ needs.select.outputs.key }}
-      ASSET: ${{ needs.select.outputs.asset }}
+      KEY: ${{ matrix.target.key }}
+      ASSET: ${{ matrix.target.asset }}
     steps:
       - name: Download the release Web build
         if: env.ASSET != '0'
@@ -75,14 +91,21 @@ jobs:
           mkdir -p "site/play/$KEY"
           unzip -tq game.zip
           unzip -q game.zip -d "site/play/$KEY"
-      - uses: actions/checkout@v4
+      - name: Reuse an export of the same commit
+        id: cached
         if: env.ASSET == '0'
+        uses: actions/cache@v4
         with:
-          ref: refs/tags/${{ needs.select.outputs.tag }}
+          key: freekick-web-v1-${{ matrix.target.key }}
+          path: site/play/${{ matrix.target.key }}
+      - uses: actions/checkout@v4
+        if: env.ASSET == '0' && steps.cached.outputs.cache-hit != 'true'
+        with:
+          ref: ${{ matrix.target.ref }}
           path: source
           persist-credentials: false
-      - name: Export the tagged game when a release has no Web archive
-        if: env.ASSET == '0'
+      - name: Export the game at the pinned revision
+        if: env.ASSET == '0' && steps.cached.outputs.cache-hit != 'true'
         run: |
           base=https://github.com/godotengine/godot/releases/download/4.7.2-stable
           curl -fsSL --retry 3 "$base/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/editor.zip
@@ -98,17 +121,65 @@ jobs:
           fi
           "$godot" --headless --path source --import
           "$godot" --headless --path source --export-release Web "$PWD/site/play/$KEY/index.html"
-      - name: Prepare versioned game and permanent entry point
+      - name: Verify game files
         run: |
           for file in index.html index.js index.pck index.wasm; do test -s "site/play/$KEY/$file"; done
-          jq -n --arg key "$KEY" --arg tag "$TAG" '{key:$key,tag:$tag}' > site/release.json
-          printf '<!doctype html><html lang="ru"><meta charset="utf-8"><title>FreeKickPro</title><meta http-equiv="refresh" content="0;url=play/%s/"><a href="play/%s/">Играть в FreeKickPro</a></html>\n' "$KEY" "$KEY" > site/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ matrix.target.key }}
+          path: site/play/${{ matrix.target.key }}/
+          compression-level: 0
+          retention-days: 1
+
+  assemble:
+    needs: [select, prepare]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: web-*
+          path: incoming
+      - name: Create the release and branch entry points
+        env:
+          TAG: ${{ needs.select.outputs.tag }}
+          KEY: ${{ needs.select.outputs.key }}
+          BRANCHES: ${{ needs.select.outputs.branches }}
+        shell: python
+        run: |
+          from html import escape
+          from pathlib import Path
+          import json, os, shutil
+
+          site = Path("site")
+          (site / "play").mkdir(parents=True)
+          directory = site / "branches"
+          directory.mkdir()
+          branches = json.loads(os.environ["BRANCHES"])
+          key = os.environ["KEY"]
+          for revision in {key, *(b["sha"] for b in branches)}:
+              shutil.move(f"incoming/web-{revision}", site / "play" / revision)
+
+          def redirect(path, target):
+              path.write_text(f'<!doctype html><meta charset="utf-8"><title>FreeKickPro</title><meta http-equiv="refresh" content="0;url={target}"><a href="{target}">Играть в FreeKickPro</a>', encoding="utf-8")
+
+          redirect(site / "index.html", f"play/{key}/")
+          links = []
+          for branch in branches:
+              name, sha = branch["name"], branch["sha"]
+              # One reversible path segment, including names containing slash or Unicode.
+              slug = "".join(chr(c) if chr(c).isascii() and (chr(c).isalnum() or chr(c) in "-_") else f"~{c:02X}" for c in name.encode())
+              entry = directory / slug
+              entry.mkdir()
+              redirect(entry / "index.html", f"../../play/{sha}/")
+              links.append(f'<li><a href="{slug}/">{escape(name)}</a> · {sha[:7]}</li>')
+          (directory / "index.html").write_text('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ветки FreeKickPro</title><h1>Играть в FreeKickPro</h1><ul>' + "".join(links) + '</ul><a href="../">Последний релиз</a></html>', encoding="utf-8")
+          (site / "release.json").write_text(json.dumps(dict(key=key, tag=os.environ["TAG"], branches=branches)), encoding="utf-8")
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
 
   deploy:
-    needs: [select, prepare]
+    needs: [select, assemble]
     runs-on: ubuntu-latest
     concurrency:
       group: pages-release-deployment
@@ -125,11 +196,13 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCHES: ${{ needs.select.outputs.branches }}
           EXPECTED: ${{ needs.select.outputs.key }}
         run: |
           current=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
             jq -r 'flatten | map(select(.draft == false)) | max_by([.published_at,.id]) | "\(.id)-\([.assets[] | select(.name == "FreeKickPro-Web.zip" and .state == "uploaded")][0].id // 0)"')
-          if [[ "$current" == "$EXPECTED" ]]; then echo "publish=true" >> "$GITHUB_OUTPUT"; fi
+          heads=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/branches?per_page=100" | jq -c 'flatten | map({name,sha:.commit.sha}) | sort_by(.name)')
+          if [[ "$current" == "$EXPECTED" && "$heads" == "$BRANCHES" ]]; then echo "publish=true" >> "$GITHUB_OUTPUT"; fi
       - id: publish
         if: steps.check.outputs.publish == 'true'
         uses: actions/deploy-pages@v4
