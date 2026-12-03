@@ -13,7 +13,12 @@ env:
   TEMPLATES_DIR: "4.7.2.stable"
 
 jobs:
-  build-all-platforms:
+  build:
+    name: Build and verify ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [Windows, Linux, macOS, Android, Web]
     runs-on: ubuntu-latest
 
     steps:
@@ -21,7 +26,8 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java 17 (for Android APK)
-        uses: actions/setup-java@v4
+        if: matrix.platform == 'Android'
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -50,6 +56,7 @@ jobs:
           rm -rf /tmp/godot.zip /tmp/templates.tpz /tmp/templates-unpacked
 
       - name: Configure Android Keystore & Godot Editor Settings
+        if: matrix.platform == 'Android'
         run: |
           mkdir -p ~/.android ~/.config/godot
           if [ ! -f ~/.android/debug.keystore ]; then
@@ -72,9 +79,12 @@ jobs:
             > ~/.config/godot/editor_settings-4.7.tres
           cp ~/.config/godot/editor_settings-4.7.tres ~/.config/godot/editor_settings-4.tres
 
-      - name: Import Assets & Run Smoke Tests
+      - name: Import project
+        run: /tmp/godot-ci/godot --headless --path . --import
+
+      - name: Run gameplay and script checks
+        if: matrix.platform == 'Linux'
         run: |
-          /tmp/godot-ci/godot --headless --path . --import
           for f in scripts/*.gd; do
             /tmp/godot-ci/godot --headless --path . --check-only --script "res://$f"
           done
@@ -82,39 +92,51 @@ jobs:
 
           /tmp/godot-ci/godot --headless --path . --script res://tests/shot_lifecycle.gd
 
-      - name: Export Windows, Linux, macOS, Android & Web
+      - name: Prepare output directories
         run: |
-          mkdir -p builds/windows builds/linux builds/macos builds/android builds/web dist
+          mkdir -p builds/{windows,linux,macos,android,web} dist
           touch builds/.gdignore dist/.gdignore
 
+      - name: Export and verify Windows
+        if: matrix.platform == 'Windows'
+        run: |
           /tmp/godot-ci/godot --headless --export-release "Windows Desktop" builds/windows/FreeKickPro.exe
           (cd builds/windows && zip -r ../../dist/FreeKickPro-Windows.zip .)
+          unzip -tq dist/FreeKickPro-Windows.zip
+          file builds/windows/FreeKickPro.exe | grep -F PE32+
 
+      - name: Export and verify Linux
+        if: matrix.platform == 'Linux'
+        run: |
           /tmp/godot-ci/godot --headless --export-release "Linux" builds/linux/FreeKickPro.x86_64
           chmod +x builds/linux/FreeKickPro.x86_64
           tar -czf dist/FreeKickPro-Linux.tar.gz -C builds/linux .
-
-          /tmp/godot-ci/godot --headless --export-release "macOS" builds/macos/FreeKickPro-macOS.zip
-          cp builds/macos/FreeKickPro-macOS.zip dist/FreeKickPro-macOS.zip
-
-          /tmp/godot-ci/godot --headless --export-debug "Android" builds/android/FreeKickPro-Android.apk
-          cp builds/android/FreeKickPro-Android.apk dist/FreeKickPro-Android.apk
-
-          /tmp/godot-ci/godot --headless --export-release "Web" builds/web/index.html
-          (cd builds/web && zip -qr ../../dist/FreeKickPro-Web.zip .)
-
-      - name: Verify packaged executables
-        run: |
-          unzip -tq dist/FreeKickPro-Windows.zip
-          file builds/windows/FreeKickPro.exe | grep -F PE32+
           tar -tzf dist/FreeKickPro-Linux.tar.gz | grep -Fx ./FreeKickPro.x86_64
           file builds/linux/FreeKickPro.x86_64 | grep -F ELF
+
+      - name: Export and verify macOS
+        if: matrix.platform == 'macOS'
+        run: |
+          /tmp/godot-ci/godot --headless --export-release "macOS" builds/macos/FreeKickPro-macOS.zip
+          cp builds/macos/FreeKickPro-macOS.zip dist/FreeKickPro-macOS.zip
           unzip -q dist/FreeKickPro-macOS.zip -d "$RUNNER_TEMP/mac"
           find "$RUNNER_TEMP/mac" -path '*/Contents/MacOS/*' -type f -executable -exec file {} + | grep -F Mach-O
+
+      - name: Export and verify Android
+        if: matrix.platform == 'Android'
+        run: |
+          /tmp/godot-ci/godot --headless --export-debug "Android" builds/android/FreeKickPro-Android.apk
+          cp builds/android/FreeKickPro-Android.apk dist/FreeKickPro-Android.apk
           unzip -tq dist/FreeKickPro-Android.apk
           unzip -Z1 dist/FreeKickPro-Android.apk > "$RUNNER_TEMP/apk-files"
           grep -Fx AndroidManifest.xml "$RUNNER_TEMP/apk-files"
           grep -E '^lib/arm64-v8a/.+[.]so$' "$RUNNER_TEMP/apk-files"
+
+      - name: Export and verify Web
+        if: matrix.platform == 'Web'
+        run: |
+          /tmp/godot-ci/godot --headless --export-release "Web" builds/web/index.html
+          (cd builds/web && zip -qr ../../dist/FreeKickPro-Web.zip .)
           unzip -tq dist/FreeKickPro-Web.zip
           test -s builds/web/index.html
           test -s builds/web/index.pck
@@ -123,9 +145,31 @@ jobs:
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: FreeKickPro-Builds
+          name: FreeKickPro-${{ matrix.platform }}
           if-no-files-found: error
           path: dist/
+
+  bundle:
+    name: Collect verified downloads
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/upload-artifact/merge@v4
+        with:
+          name: FreeKickPro-Builds
+          pattern: FreeKickPro-*
+
+  release:
+    name: Update main release
+    if: github.ref == 'refs/heads/main'
+    needs: bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: FreeKickPro-Builds
+          path: dist
 
       - name: Move 'latest' tag to current commit
         if: github.ref == 'refs/heads/main'
