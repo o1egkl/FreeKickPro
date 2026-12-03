@@ -327,16 +327,35 @@ func _build_ui() -> void:
 	power_bar.visible = false
 	_show_controls(DisplayServer.is_touchscreen_available())
 
-	var rotate_hint := PanelContainer.new()
-	rotate_hint.add_theme_stylebox_override("panel", _pill_style(20, Color(0.06, 0.09, 0.14, 0.9)))
-	root.add_child(rotate_hint)
-	var hint := Label.new()
-	hint.text = "Поверните экран для игры"
-	hint.add_theme_font_size_override("font_size", 54)
-	rotate_hint.add_child(hint)
-	rotate_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	var curtain := ColorRect.new()
+	curtain.color = Color("#17221d")
+	curtain.process_mode = Node.PROCESS_MODE_ALWAYS
+	root.add_child(curtain)
+	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var message := VBoxContainer.new()
+	curtain.add_child(message)
+	var title := Label.new()
+	title.text = "Поверните экран"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 72)
+	message.add_child(title)
+	var subtitle := Label.new()
+	subtitle.text = "Игра продолжится в альбомном режиме"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 42)
+	message.add_child(subtitle)
+	message.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	var update_orientation := func():
-		rotate_hint.visible = root.size.y > root.size.x
+		var portrait := root.size.y > root.size.x
+		curtain.visible = portrait
+		get_tree().paused = portrait
+		if portrait:
+			is_charging = false
+			aim_left_held = false
+			aim_right_held = false
+			power_bar.visible = false
+			if not level_config.is_empty():
+				_update_aim_preview()
 	root.resized.connect(update_orientation)
 	update_orientation.call()
 
@@ -571,11 +590,6 @@ func _process(delta: float) -> void:
 		_update_aim_preview()
 
 	guide.queue_redraw()
-	if Input.is_action_just_pressed("ui_accept"):
-		_start_charge()
-	elif Input.is_action_just_released("ui_accept"):
-		_release_charge()
-
 	if is_charging:
 		power_value += power_dir * 0.80 * delta
 		if power_value >= 1.0:
@@ -592,6 +606,22 @@ func _process(delta: float) -> void:
 		if power_value > 0.7:
 			col = col.lerp(Color(0.95, 0.28, 0.2), (power_value - 0.7) / 0.3)
 		power_fill_style.bg_color = col
+
+# Space always belongs to the shot, even when a level button has focus.
+func _input(event: InputEvent) -> void:
+	if event.is_action("kick"):
+		get_viewport().set_input_as_handled()
+		if event.is_action_pressed("kick"):
+			_start_charge()
+		elif event.is_action_released("kick"):
+			_release_charge()
+
+# Enter and controller accept still activate focused UI controls first.
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_accept"):
+		_start_charge()
+	elif event.is_action_released("ui_accept"):
+		_release_charge()
 
 func _start_charge() -> void:
 	if is_shot_in_progress:
@@ -658,7 +688,7 @@ func _on_goal_zone_entered(body: Node3D) -> void:
 		result_label.text = "ГОЛ В ДЕВЯТКУ! ★★★"
 		result_label.modulate = Color(1.0, 0.88, 0.2)
 		Engine.time_scale = 0.38
-		await get_tree().create_timer(0.65, true, false, true).timeout
+		await get_tree().create_timer(0.65, false, false, true).timeout
 		if active_attempt != attempt_id:
 			return
 		Engine.time_scale = 1.0
@@ -666,14 +696,14 @@ func _on_goal_zone_entered(body: Node3D) -> void:
 		result_label.text = "ГОЛ! ★★"
 		result_label.modulate = Color(0.3, 1.0, 0.45)
 
-	await get_tree().create_timer(1.8).timeout
+	await get_tree().create_timer(1.8, false).timeout
 	if active_attempt != attempt_id:
 		return
 	load_level(current_level + 1 if current_level < 30 else 1)
 
 func _wait_for_shot_end() -> void:
 	var active_attempt := attempt_id
-	await get_tree().create_timer(3.4).timeout
+	await get_tree().create_timer(3.4, false).timeout
 	if active_attempt == attempt_id and not shot_resolved and is_shot_in_progress:
 		shot_resolved = true
 		if sfx != null:
@@ -685,7 +715,7 @@ func _wait_for_shot_end() -> void:
 		elif crossed_high:
 			result_label.text = "ВЫШЕ ВОРОТ!"
 		result_label.modulate = Color(1.0, 0.45, 0.35)
-		await get_tree().create_timer(1.5).timeout
+		await get_tree().create_timer(1.5, false).timeout
 		if active_attempt != attempt_id:
 			return
 		load_level(current_level)

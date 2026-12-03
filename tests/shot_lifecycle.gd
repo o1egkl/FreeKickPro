@@ -7,6 +7,33 @@ func run() -> void:
 	var game = preload("res://scenes/Main.tscn").instantiate()
 	root.add_child(game)
 	await physics_frame
+	# Exercise the same GUI dispatch as a pointer click followed by Space.
+	var next_button: Button
+	for node in game.find_children("*", "Button", true, false):
+		if node.icon == preload("res://assets/arrow_right.svg"):
+			next_button = node
+			break
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = next_button.get_global_rect().get_center()
+		click.pressed = pressed
+		root.push_input(click, true)
+	if game.current_level != 2 or not next_button.has_focus():
+		push_error("Level selection did not receive the test click")
+		quit(1)
+		return
+	for pressed in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = KEY_SPACE
+		key.physical_keycode = KEY_SPACE
+		key.pressed = pressed
+		root.push_input(key, true)
+	if game.current_level != 2 or not game.is_shot_in_progress:
+		push_error("Space on a focused level selector must kick on the selected level")
+		quit(1)
+		return
+	game.load_level(1)
 	game._start_charge()
 	game._release_charge()
 	game.load_level(2)

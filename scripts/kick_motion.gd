@@ -97,7 +97,13 @@ func pose(t: float) -> void:
 	var follow := sin(PI * clampf((t-0.75)/0.82,0,1))
 	var stride := sin(t * 9.0) * (1.0-smoothstep(0.55,0.85,t))
 	var spine: int = bones["spine_01"]
-	var lean := Basis.from_euler(Vector3(-0.12-load_phase*0.20, 0.42*load_phase-0.48*follow, -0.13*load_phase))
+	# Keep weight above the planted left boot through contact, then release it
+	# into the recovery step. The spine should still be inclined at impact.
+	var plant := smoothstep(0.50, 0.79, t) * (1.0 - smoothstep(CONTACT + 0.06, 1.37, t))
+	var lean := Basis.from_euler(Vector3(
+		-0.12 - 0.23 * load_phase - 0.28 * plant,
+		0.42 * load_phase - 0.48 * follow,
+		0.20 * plant - 0.07 * follow))
 	_turn(spine, frame.basis * lean * frame.basis.inverse() * skeleton.global_basis * skeleton.get_bone_global_rest(spine).basis)
 	# Bring hands alongside the hips at rest. Open the opposite arm for balance
 	# on the plant, then let it cross the chest as the striking leg follows.

@@ -35,7 +35,7 @@ func setup(pos: Vector3, skill_level: float) -> void:
 
 func on_ball_kicked(ball: RigidBody3D) -> void:
 	var active_setup := setup_id
-	await get_tree().create_timer(reaction_delay).timeout
+	await get_tree().create_timer(reaction_delay, false).timeout
 	if active_setup != setup_id or not is_instance_valid(ball) or not ball.is_kicked:
 		return
 
