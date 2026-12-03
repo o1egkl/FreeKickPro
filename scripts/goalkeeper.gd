@@ -11,6 +11,7 @@ var start_pos: Vector3 = Vector3.ZERO
 var visual_node: Node3D = null
 var idle_time: float = 0.0
 var dive_dir_x: float = 0.0
+const CENTER_DIVE_DISTANCE := 0.45
 
 func setup(pos: Vector3, skill_level: float) -> void:
 	setup_id += 1
@@ -48,6 +49,11 @@ func on_ball_kicked(ball: RigidBody3D) -> void:
 		return
 
 	var predicted_x: float = clampf(ball.global_position.x + v.x * time_to_goal, -max_reach_x, max_reach_x)
+	if is_equal_approx(predicted_x, global_position.x):
+		var side := -1.0 if randf() < 0.5 else 1.0
+		if absf(predicted_x + side * CENTER_DIVE_DISTANCE) > max_reach_x:
+			side = -side
+		predicted_x += side * CENTER_DIVE_DISTANCE
 	target_pos = Vector3(predicted_x, start_pos.y, goal_line_z)
 	dive_dir_x = signf(predicted_x - global_position.x)
 	is_diving = true

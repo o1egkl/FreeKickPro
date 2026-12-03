@@ -110,10 +110,56 @@ func run() -> void:
 		quit(1)
 		return
 	game.load_level(1)
+	game.ball.wind_vector = Vector3.ZERO
+	game.ball.kick(Vector3.FORWARD, 0.3, Vector2.ZERO)
+	var keeper_start: Vector3 = game.goalkeeper.position
+	await game.goalkeeper.on_ball_kicked(game.ball)
+	await create_timer(0.20).timeout
+	if absf(game.goalkeeper.position.x - keeper_start.x) < 0.20:
+		push_error("A centered shot must move the keeper toward a dive target")
+		quit(1)
+		return
+	game.load_level(1)
+	for i in range(70):
+		game.ball._append_trail_point(Vector3(i, 0, 0))
+	for i in range(26):
+		if game.ball._trail_point(i) != Vector3(44 + i, 0, 0):
+			push_error("The wrapped trail must retain samples from oldest to newest")
+			quit(1)
+			return
+	game.load_level(1)
+	game.ball._append_trail_point(Vector3.ONE)
+	if game.ball.trail_points.size() != 1 or game.ball._trail_point(0) != Vector3.ONE:
+		push_error("Resetting the ball must also reset the trail buffer")
+		quit(1)
+		return
+
+	var alternate_player := Node3D.new()
+	var alternate_skeleton := Skeleton3D.new()
+	alternate_skeleton.name = "CharacterRig"
+	alternate_skeleton.add_bone("mixamorig_Spine")
+	alternate_skeleton.add_bone("mixamorig_LeftUpLeg")
+	alternate_skeleton.add_bone("mixamorig_LeftLeg")
+	alternate_skeleton.add_bone("mixamorig_LeftFoot")
+	alternate_skeleton.set_bone_parent(2, 1)
+	alternate_skeleton.set_bone_parent(3, 2)
+	alternate_skeleton.set_bone_rest(2, Transform3D(Basis.IDENTITY, Vector3(0, -0.4, 0)))
+	alternate_skeleton.set_bone_rest(3, Transform3D(Basis.IDENTITY, Vector3(0, -0.4, 0)))
+	alternate_player.add_child(alternate_skeleton)
+	root.add_child(alternate_player)
+	var alternate_motion := preload("res://scripts/kick_motion.gd").new(alternate_player)
+	alternate_motion.set_direction(Vector3.ZERO, Vector3.FORWARD)
+	alternate_motion.pose(0.76)
+	if alternate_motion.bones["foot_l"] != 3 or alternate_motion.bones["foot_r"] != -1:
+		push_error("Bone mapping must resolve Mixamo aliases and skip missing limbs")
+		quit(1)
+		return
+	alternate_player.queue_free()
 	await process_frame
 	game.queue_free()
 	await process_frame
 	print("PASS: planted boot, locked guide and predicted crossing")
 	print("PASS: cancelled run-up, fresh shot and cancelled goal transition")
 	print("PASS: paused and resumed the same run-up")
+	print("PASS: centered keeper dive, wrapped trail and alternate bone mapping")
 	quit(0)

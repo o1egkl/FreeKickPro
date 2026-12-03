@@ -17,6 +17,13 @@ const RIGHT := [
 	Vector3(-0.67,0.077,1.70), Vector3(-0.51,0.22,1.25), Vector3(-0.39,0.078,0.82),
 	Vector3(-0.39,0.078,0.82), Vector3(-0.07,0.46,0.91), Vector3(0.0,0.12,0.22),
 	Vector3(-0.12,0.38,-0.44), Vector3(0.04,0.24,-0.56), Vector3(0.14,0.078,-0.71)]
+const BONE_ALIASES := {
+	"spine_01": "spine",
+	"thigh_l": "leftupleg", "calf_l": "leftleg", "foot_l": "leftfoot",
+	"thigh_r": "rightupleg", "calf_r": "rightleg", "foot_r": "rightfoot",
+	"upperarm_l": "leftarm", "lowerarm_l": "leftforearm", "hand_l": "lefthand",
+	"upperarm_r": "rightarm", "lowerarm_r": "rightforearm", "hand_r": "righthand",
+}
 
 var rig: Node3D
 var skeleton: Skeleton3D
@@ -25,14 +32,27 @@ var bones := {}
 
 func _init(player: Node3D) -> void:
 	rig = player
-	skeleton = rig.find_child("Skeleton3D", true, false)
-	if skeleton:
+	var skeletons := rig.find_children("*", "Skeleton3D", true, false)
+	if not skeletons.is_empty():
+		skeleton = skeletons[0] as Skeleton3D
 		var ap := rig.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		if ap:
 			ap.stop()
 		skeleton.reset_bone_poses()
+		var normalized := {}
 		for i in skeleton.get_bone_count():
-			bones[skeleton.get_bone_name(i)] = i
+			var key := _bone_key(skeleton.get_bone_name(i))
+			normalized[key] = -1 if normalized.has(key) else i
+		for canonical: String in BONE_ALIASES:
+			var index := skeleton.find_bone(canonical)
+			if index < 0:
+				index = normalized.get(_bone_key(canonical), -1)
+			if index < 0:
+				index = normalized.get(BONE_ALIASES[canonical], -1)
+			bones[canonical] = index
+
+func _bone_key(name: String) -> String:
+	return name.to_lower().replace("_", "").replace("-", "").replace(".", "").replace(" ", "").trim_prefix("mixamorig")
 
 func set_direction(ball: Vector3, direction: Vector3) -> void:
 	frame = Transform3D(Basis.looking_at(direction, Vector3.UP), Vector3(ball.x, 0, ball.z))
@@ -58,23 +78,34 @@ func _sample(track: Array, t: float) -> Vector3:
 
 func _turn(bone: int, world_rotation: Basis) -> void:
 	var parent := skeleton.get_bone_parent(bone)
-	var parent_basis := skeleton.global_basis * skeleton.get_bone_global_pose(parent).basis
+	var parent_basis := skeleton.global_basis
+	if parent >= 0:
+		parent_basis *= skeleton.get_bone_global_pose(parent).basis
 	skeleton.set_bone_pose_rotation(bone, (parent_basis.inverse() * world_rotation).orthonormalized().get_rotation_quaternion())
 
 func _aim_bone(bone: int, child: int, end: Vector3) -> void:
 	var pose_world := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
 	var axis := skeleton.to_global(skeleton.get_bone_global_pose(child).origin) - pose_world.origin
-	var turn := Quaternion(axis.normalized(), (end - pose_world.origin).normalized())
+	var target_axis := end - pose_world.origin
+	if axis.is_zero_approx() or target_axis.is_zero_approx():
+		return
+	var turn := Quaternion(axis.normalized(), target_axis.normalized())
 	_turn(bone, Basis(turn) * pose_world.basis)
 
 # Analytic two-link IK in world space; pole selects the bend plane.
 func _solve_chain(hip: int, knee: int, ankle: int, end: Vector3, pole: Vector3) -> void:
+	if hip < 0 or knee < 0 or ankle < 0:
+		return
+	if skeleton.get_bone_parent(knee) != hip or skeleton.get_bone_parent(ankle) != knee:
+		return
 	var h := skeleton.to_global(skeleton.get_bone_global_pose(hip).origin)
 	var k := skeleton.to_global(skeleton.get_bone_global_pose(knee).origin)
 	var a := skeleton.to_global(skeleton.get_bone_global_pose(ankle).origin)
 	var axis := (end-h).normalized()
 	var upper := h.distance_to(k)
 	var lower := k.distance_to(a)
+	if minf(upper, lower) < 0.001 or axis.is_zero_approx():
+		return
 	var distance := clampf(h.distance_to(end), absf(upper-lower)+0.001, upper+lower-0.0001)
 	var along := (upper*upper - lower*lower + distance*distance) / (2.0*distance)
 	var bend := (pole-axis*pole.dot(axis)).normalized()
@@ -84,6 +115,8 @@ func _solve_chain(hip: int, knee: int, ankle: int, end: Vector3, pole: Vector3) 
 
 func _leg(side: String, target: Vector3, toe_pitch: float) -> void:
 	var ankle: int = bones["foot_" + side]
+	if ankle < 0:
+		return
 	var pole := frame.basis * Vector3(-0.18 if side == "l" else 0.18,0,-1)
 	_solve_chain(bones["thigh_"+side], bones["calf_"+side], ankle, frame*target, pole)
 	var foot_rest := skeleton.global_basis * skeleton.get_bone_global_rest(ankle).basis
@@ -104,7 +137,8 @@ func pose(t: float) -> void:
 		-0.12 - 0.23 * load_phase - 0.28 * plant,
 		0.42 * load_phase - 0.48 * follow,
 		0.20 * plant - 0.07 * follow))
-	_turn(spine, frame.basis * lean * frame.basis.inverse() * skeleton.global_basis * skeleton.get_bone_global_rest(spine).basis)
+	if spine >= 0:
+		_turn(spine, frame.basis * lean * frame.basis.inverse() * skeleton.global_basis * skeleton.get_bone_global_rest(spine).basis)
 	# Bring hands alongside the hips at rest. Open the opposite arm for balance
 	# on the plant, then let it cross the chest as the striking leg follows.
 	var left_hand := Vector3(-0.29-0.40*load_phase, 0.97+0.34*load_phase+0.14*follow, -0.12-0.16*stride-0.25*follow)

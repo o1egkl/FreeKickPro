@@ -7,7 +7,9 @@ extends RigidBody3D
 
 var is_kicked: bool = false
 var wind_vector: Vector3 = Vector3.ZERO
+const TRAIL_CAPACITY := 26
 var trail_points: Array[Vector3] = []
+var trail_start := 0
 var trail_mesh_inst: MeshInstance3D
 var trail_imm: ImmediateMesh
 var trail_mat: StandardMaterial3D
@@ -41,6 +43,7 @@ func kick(aim_direction: Vector3, power: float, hit_offset: Vector2) -> void:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	trail_points.clear()
+	trail_start = 0
 	if is_inside_tree():
 		trail_points.append(global_position)
 
@@ -84,11 +87,19 @@ func _physics_process(_delta: float) -> void:
 	if not is_kicked:
 		return
 
-	if trail_points.is_empty() or trail_points[trail_points.size() - 1].distance_to(global_position) > 0.16:
-		trail_points.append(global_position)
-		if trail_points.size() > 26:
-			trail_points.remove_at(0)
+	if trail_points.is_empty() or _trail_point(trail_points.size() - 1).distance_to(global_position) > 0.16:
+		_append_trail_point(global_position)
 	_redraw_trail()
+
+func _append_trail_point(point: Vector3) -> void:
+	if trail_points.size() < TRAIL_CAPACITY:
+		trail_points.append(point)
+	else:
+		trail_points[trail_start] = point
+		trail_start = (trail_start + 1) % TRAIL_CAPACITY
+
+func _trail_point(index: int) -> Vector3:
+	return trail_points[(trail_start + index) % TRAIL_CAPACITY]
 
 func _redraw_trail() -> void:
 	if trail_imm == null:
@@ -100,7 +111,7 @@ func _redraw_trail() -> void:
 	trail_imm.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in range(n):
 		var t: float = float(i) / float(n - 1)
-		var p: Vector3 = trail_points[i]
+		var p := _trail_point(i)
 		var half_w: float = lerpf(0.006, 0.028, t)
 		var c := Color(trail_color.r, trail_color.g, trail_color.b, t * 0.16)
 		trail_imm.surface_set_color(c)
@@ -117,5 +128,6 @@ func reset_ball(pos: Vector3) -> void:
 	angular_velocity = Vector3.ZERO
 	rotation = Vector3.ZERO
 	trail_points.clear()
+	trail_start = 0
 	if trail_imm != null:
 		trail_imm.clear_surfaces()
