@@ -45,6 +45,19 @@ func run() -> void:
 
 	game._start_charge()
 	game._release_charge()
+	game.hud_pause.pressed.emit()
+	await create_timer(1.05).timeout
+	if not paused or game.ball.is_kicked or not game.is_running_up:
+		push_error("Pause must suspend the run-up before contact")
+		quit(1)
+		return
+	game._open_menu("help", "pause")
+	game._back_from_menu()
+	if not paused or game.menu_page != "pause":
+		push_error("Returning from instructions must keep the game paused")
+		quit(1)
+		return
+	game._close_menu()
 	await create_timer(1.05).timeout
 	if not game.ball.is_kicked:
 		push_error("Fresh shot did not launch")
@@ -102,4 +115,5 @@ func run() -> void:
 	await process_frame
 	print("PASS: planted boot, locked guide and predicted crossing")
 	print("PASS: cancelled run-up, fresh shot and cancelled goal transition")
+	print("PASS: paused and resumed the same run-up")
 	quit(0)

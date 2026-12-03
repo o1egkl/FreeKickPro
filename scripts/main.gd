@@ -5,6 +5,7 @@ const KickMotion = preload("res://scripts/kick_motion.gd")
 const ShotGuide = preload("res://scripts/shot_guide.gd")
 const GoalkeeperScript = preload("res://scripts/goalkeeper.gd")
 const HitPointWidgetScript = preload("res://scripts/hit_point_widget.gd")
+const GameLanguage = preload("res://scripts/game_language.gd")
 
 var ball: RigidBody3D
 var ball_contact: MeshInstance3D
@@ -54,8 +55,19 @@ var aim_left_held: bool = false
 var aim_right_held: bool = false
 var cam_base_pos: Vector3 = Vector3(0.3, 1.60, 6.9)
 var cam_kick_punch: float = 0.0
+var language := GameLanguage.new()
+var localized_controls: Dictionary = {}
+var result_key := ""
+var portrait_overlay: ColorRect
+var menu_overlay: ColorRect
+var menu_pages: Dictionary = {}
+var menu_focus: Dictionary = {}
+var menu_page := ""
+var menu_origin := ""
+var hud_pause: Button
 
 func _ready() -> void:
+	language.load_setting()
 	StadiumBuilder.build_environment(self)
 	StadiumBuilder.build_pitch(self)
 	net_material = StadiumBuilder.build_goal(self, _on_goal_zone_entered)
@@ -70,6 +82,8 @@ func _ready() -> void:
 	load_level(1)
 
 func _exit_tree() -> void:
+	if is_instance_valid(menu_overlay) and get_tree() != null:
+		get_tree().paused = false
 	Engine.time_scale = 1.0
 
 func _build_ball_striker_and_goalkeeper() -> void:
@@ -269,18 +283,18 @@ func _build_ui() -> void:
 	power_bar.add_theme_stylebox_override("fill", power_fill_style)
 	left_box.add_child(power_bar)
 
-	kick_btn = _styled_button("УДАР (ЗАЖАТЬ)", Vector2(210, 44), Color(0.11, 0.16, 0.14, 0.82), 22)
+	kick_btn = _styled_button("", Vector2(210, 44), Color(0.11, 0.16, 0.14, 0.82), 22)
 	kick_btn.button_down.connect(_start_charge)
 	kick_btn.button_up.connect(_release_charge)
 	left_box.add_child(kick_btn)
 
 	var aim_row := HBoxContainer.new()
 	aim_row.add_theme_constant_override("separation", 8)
-	var btn_l := _styled_button("ПРИЦЕЛ", Vector2(101, 34), Color(0.09, 0.12, 0.18, 0.75), 17)
+	var btn_l := _styled_button("", Vector2(101, 34), Color(0.09, 0.12, 0.18, 0.75), 17)
 	btn_l.icon = prev_btn.icon
 	btn_l.button_down.connect(func(): aim_left_held = true)
 	btn_l.button_up.connect(func(): aim_left_held = false)
-	var btn_r := _styled_button("ПРИЦЕЛ", Vector2(101, 34), Color(0.09, 0.12, 0.18, 0.75), 17)
+	var btn_r := _styled_button("", Vector2(101, 34), Color(0.09, 0.12, 0.18, 0.75), 17)
 	btn_r.icon = next_btn.icon
 	btn_r.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	btn_r.button_down.connect(func(): aim_right_held = true)
@@ -303,22 +317,27 @@ func _build_ui() -> void:
 	hit_widget.hit_offset_changed.connect(func(_off): _update_aim_preview())
 	right_box.add_child(hit_widget)
 
-	var center_btn := _styled_button("ЦЕНТР", Vector2(96, 26), Color(0.09, 0.12, 0.18, 0.72), 13)
+	var center_btn := _styled_button("", Vector2(96, 26), Color(0.09, 0.12, 0.18, 0.72), 13)
 	center_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	center_btn.pressed.connect(func(): hit_widget.reset_to_center())
 	right_box.add_child(center_btn)
 
 	desktop_help = Label.new()
-	desktop_help.text = "A/D — прицел · Пробел — удар"
 	desktop_help.add_theme_font_size_override("font_size", 15)
 	left_box.add_child(desktop_help)
 	controls_panel = left_box
 	spin_panel = right_box
-	controls_toggle = _styled_button("Управление", Vector2(104, 28), Color(0.09, 0.11, 0.12, 0.45), 5)
+	controls_toggle = _styled_button("", Vector2(104, 28), Color(0.09, 0.11, 0.12, 0.45), 5)
 	top_bar.add_child(controls_toggle)
 	controls_toggle.focus_mode = Control.FOCUS_NONE
-	controls_toggle.tooltip_text = "A/D — прицел, пробел — удар. Открыть кнопки и точку удара."
 	controls_toggle.pressed.connect(func(): _show_controls(not spin_panel.visible))
+	hud_pause = _menu_button(top_bar, "pause", func(): _open_menu("pause"))
+	_bind_escape(hud_pause)
+	_menu_button(top_bar, "settings", func(): _open_menu("settings"))
+	_menu_button(top_bar, "help", func(): _open_menu("help"))
+	localized_controls.merge({
+		kick_btn: "kick", btn_l: "aim", btn_r: "aim", center_btn: "center", desktop_help: "keys",
+	})
 	# The power gauge floats above the ball while the player holds the kick.
 	power_bar.reparent(root)
 	power_bar.custom_minimum_size = Vector2(96, 6)
@@ -326,44 +345,171 @@ func _build_ui() -> void:
 	power_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	power_bar.visible = false
 	_show_controls(DisplayServer.is_touchscreen_available())
+	_build_pause_menu(root)
 
-	var curtain := ColorRect.new()
-	curtain.color = Color("#17221d")
-	curtain.process_mode = Node.PROCESS_MODE_ALWAYS
-	root.add_child(curtain)
-	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	portrait_overlay = _full_overlay(root, Color("#17221d"))
+	var center := CenterContainer.new()
+	portrait_overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var message := VBoxContainer.new()
-	curtain.add_child(message)
+	message.custom_minimum_size.x = 1040
+	center.add_child(message)
 	var title := Label.new()
-	title.text = "Поверните экран"
+	localized_controls[title] = "rotate"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 72)
+	title.add_theme_font_size_override("font_size", 62)
 	message.add_child(title)
 	var subtitle := Label.new()
-	subtitle.text = "Игра продолжится в альбомном режиме"
+	localized_controls[subtitle] = "landscape"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 42)
+	subtitle.add_theme_font_size_override("font_size", 38)
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message.add_child(subtitle)
-	message.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	var update_orientation := func():
-		var portrait := root.size.y > root.size.x
-		curtain.visible = portrait
-		get_tree().paused = portrait
-		if portrait:
-			is_charging = false
-			aim_left_held = false
-			aim_right_held = false
-			power_bar.visible = false
-			if not level_config.is_empty():
-				_update_aim_preview()
-	root.resized.connect(update_orientation)
-	update_orientation.call()
+	root.resized.connect(func():
+		portrait_overlay.visible = root.size.y > root.size.x
+		_sync_pause()
+	)
+	portrait_overlay.visible = root.size.y > root.size.x
+	_refresh_language()
+	_sync_pause()
+
+func _full_overlay(parent: Control, color: Color) -> ColorRect:
+	var overlay := ColorRect.new()
+	overlay.color = color
+	overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	parent.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return overlay
+
+func _build_pause_menu(root: Control) -> void:
+	menu_overlay = _full_overlay(root, Color(0.02, 0.05, 0.04, 0.66))
+	var center := CenterContainer.new()
+	menu_overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var card := PanelContainer.new()
+	var style := _pill_style(18, Color("#16251f"))
+	style.content_margin_left = 30
+	style.content_margin_right = 30
+	style.content_margin_top = 22
+	style.content_margin_bottom = 22
+	card.add_theme_stylebox_override("panel", style)
+	center.add_child(card)
+	var pause_page := _add_menu_page(card, "pause", 340)
+	var resume := _menu_button(pause_page, "resume", _close_menu)
+	menu_focus["pause"] = resume
+	_bind_escape(resume)
+	_menu_button(pause_page, "settings", func(): _open_menu("settings", "pause"))
+	_menu_button(pause_page, "help", func(): _open_menu("help", "pause"))
+
+	var settings_page := _add_menu_page(card, "settings", 380)
+	_menu_label(settings_page, "language", 21)
+	var languages := OptionButton.new()
+	languages.custom_minimum_size.y = 44
+	languages.add_theme_font_size_override("font_size", 20)
+	for display_name in GameLanguage.NAMES:
+		languages.add_item(display_name)
+	languages.select(language.index)
+	languages.item_selected.connect(func(index: int):
+		language.select(index)
+		_refresh_language()
+	)
+	settings_page.add_child(languages)
+	menu_focus["settings"] = languages
+	_bind_escape(_menu_button(settings_page, "back", _back_from_menu))
+
+	var help_page := _add_menu_page(card, "help", 630)
+	for step in ["aim", "power", "spin"]:
+		var heading := _menu_label(help_page, step, 23)
+		heading.add_theme_color_override("font_color", Color("#f6d780"))
+		_menu_label(help_page, step + "_help", 20)
+	var back := _menu_button(help_page, "back", _back_from_menu)
+	_bind_escape(back)
+	menu_focus["help"] = back
+	menu_overlay.hide()
+
+func _add_menu_page(parent: Control, key: String, width: float) -> VBoxContainer:
+	var page := VBoxContainer.new()
+	page.custom_minimum_size.x = width
+	page.add_theme_constant_override("separation", 10)
+	parent.add_child(page)
+	menu_pages[key] = page
+	_menu_label(page, key, 38)
+	page.hide()
+	return page
+
+func _menu_label(parent: Control, key: String, font_size: int) -> Label:
+	var label := Label.new()
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", font_size)
+	localized_controls[label] = key
+	parent.add_child(label)
+	return label
+
+func _menu_button(parent: Control, key: String, action: Callable) -> Button:
+	var button := _styled_button("", Vector2(100, 36), Color("#2c4136"), 8)
+	localized_controls[button] = key
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+func _bind_escape(button: Button) -> void:
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	var shortcut := Shortcut.new()
+	shortcut.events = [escape]
+	button.shortcut = shortcut
+
+func _open_menu(page: String, origin := "") -> void:
+	menu_page = page
+	menu_origin = origin
+	for key in menu_pages:
+		menu_pages[key].visible = key == page
+	_sync_pause()
+	if not portrait_overlay.visible:
+		menu_focus[page].grab_focus()
+
+func _back_from_menu() -> void:
+	if menu_origin.is_empty():
+		_close_menu()
+	else:
+		_open_menu(menu_origin)
+
+func _close_menu() -> void:
+	menu_page = ""
+	_sync_pause()
+	hud_pause.grab_focus()
+
+func _sync_pause() -> void:
+	var portrait := portrait_overlay.visible
+	menu_overlay.visible = not portrait and not menu_page.is_empty()
+	get_tree().paused = portrait or menu_overlay.visible
+	if get_tree().paused:
+		is_charging = false
+		aim_left_held = false
+		aim_right_held = false
+		hit_widget.is_dragging = false
+		power_bar.hide()
+		if not level_config.is_empty():
+			_update_aim_preview()
+
+func _refresh_language() -> void:
+	for control in localized_controls:
+		control.text = language.phrase(localized_controls[control])
+	controls_toggle.text = language.phrase("hide" if spin_panel.visible else "controls")
+	if not level_config.is_empty():
+		_refresh_level_text()
+	if not result_key.is_empty():
+		result_label.text = language.phrase(result_key)
+
+func _set_result(key: String) -> void:
+	result_key = key
+	result_label.text = language.phrase(key)
 
 func _show_controls(show_panels: bool) -> void:
 	controls_panel.visible = show_panels
 	spin_panel.visible = show_panels
 	desktop_help.visible = not DisplayServer.is_touchscreen_available()
-	controls_toggle.text = "Скрыть" if show_panels else "Управление"
+	controls_toggle.text = language.phrase("hide" if show_panels else "controls")
 
 func _pill_style(radius: int, col: Color) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -445,15 +591,18 @@ func load_level(level_num: int) -> void:
 	_update_wind_vfx(level_config["wind_x"])
 
 	level_label.text = "%02d / 30" % current_level
-	info_label.text = "%.0f м" % level_config["distance"]
+	_refresh_level_text()
+
+func _refresh_level_text() -> void:
+	info_label.text = language.phrase("distance") % level_config["distance"]
 	if level_config["wall_count"] > 0:
-		info_label.text += "   Стенка %d" % level_config["wall_count"]
+		info_label.text += "   " + language.phrase("wall") % level_config["wall_count"]
 	var wx: float = level_config["wind_x"]
 	if absf(wx) > 0.1:
 		var arrow: String = "→" if wx > 0.0 else "←"
-		wind_label.text = "• ВЕТЕР %s %.1f" % [arrow, absf(wx)]
+		wind_label.text = "• %s %s %.1f" % [language.phrase("wind"), arrow, absf(wx)]
 	else:
-		wind_label.text = "Штиль"
+		wind_label.text = language.phrase("calm")
 
 func _update_wind_vfx(wx: float) -> void:
 	if wind_particles == null:
@@ -685,7 +834,7 @@ func _on_goal_zone_entered(body: Node3D) -> void:
 	var top_corner: bool = absf(ball.global_position.x) > 2.2 and ball.global_position.y > 1.55
 	result_panel.visible = true
 	if top_corner:
-		result_label.text = "ГОЛ В ДЕВЯТКУ! ★★★"
+		_set_result("top_corner")
 		result_label.modulate = Color(1.0, 0.88, 0.2)
 		Engine.time_scale = 0.38
 		await get_tree().create_timer(0.65, false, false, true).timeout
@@ -693,7 +842,7 @@ func _on_goal_zone_entered(body: Node3D) -> void:
 			return
 		Engine.time_scale = 1.0
 	else:
-		result_label.text = "ГОЛ! ★★"
+		_set_result("goal")
 		result_label.modulate = Color(0.3, 1.0, 0.45)
 
 	await get_tree().create_timer(1.8, false).timeout
@@ -709,11 +858,7 @@ func _wait_for_shot_end() -> void:
 		if sfx != null:
 			sfx.play_miss()
 		result_panel.visible = true
-		result_label.text = "МИМО!"
-		if keeper_touched:
-			result_label.text = "СЕЙВ!"
-		elif crossed_high:
-			result_label.text = "ВЫШЕ ВОРОТ!"
+		_set_result("save" if keeper_touched else ("high" if crossed_high else "miss"))
 		result_label.modulate = Color(1.0, 0.45, 0.35)
 		await get_tree().create_timer(1.5, false).timeout
 		if active_attempt != attempt_id:
