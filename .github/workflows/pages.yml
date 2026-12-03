@@ -72,6 +72,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" > game.zip
+          mkdir -p "site/play/$KEY"
           unzip -tq game.zip
           unzip -q game.zip -d "site/play/$KEY"
       - uses: actions/checkout@v4
