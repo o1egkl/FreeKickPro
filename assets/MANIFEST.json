@@ -3,6 +3,15 @@
   "engine_version": "4.7.2-stable",
   "assets": [
     {
+      "category": "characters",
+      "target_dir": "res://assets/characters/",
+      "name": "Micah soccer player by Innerscene, adapted from MakeHuman CC0 assets",
+      "file": "athlete-match.glb",
+      "url": "https://www.innerscene.com/tools/library/3d-parts/soccer-player-standing-3d-person-team-sports-f55b1b4f",
+      "license": "CC0-1.0",
+      "source": "FreeKickPro adaptation with a new skeleton and skin weights, simplified geometry and resized textures."
+    },
+    {
       "category": "training_ground",
       "target_dir": "res://assets/training_ground/",
       "name": "Evening stand, mown turf, charcoal training shirt and ivory shorts",

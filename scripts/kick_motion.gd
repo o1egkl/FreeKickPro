@@ -126,6 +126,13 @@ func pose(t: float) -> void:
 	rig.global_transform = Transform3D(frame.basis, frame * _sample(ROOT,t))
 	if not skeleton:
 		return
+	_pose_upper_body(t)
+	var load_phase := sin(PI * clampf((t-0.39)/0.49,0,1))
+	var follow := sin(PI * clampf((t-0.75)/0.82,0,1))
+	_leg("l", _sample(LEFT,t), 0.0)
+	_leg("r", _sample(RIGHT,t), -0.45*load_phase + 0.12*follow)
+
+func _pose_upper_body(t: float) -> void:
 	var load_phase := sin(PI * clampf((t-0.39)/0.49,0,1))
 	var follow := sin(PI * clampf((t-0.75)/0.82,0,1))
 	var stride := sin(t * 9.0) * (1.0-smoothstep(0.55,0.85,t))
@@ -145,5 +152,3 @@ func pose(t: float) -> void:
 	var right_hand := Vector3(0.30+0.16*load_phase, 0.98+0.12*load_phase+0.13*follow, -0.10+0.19*stride+0.28*load_phase-0.21*follow)
 	_solve_chain(bones["upperarm_l"], bones["lowerarm_l"], bones["hand_l"], rig.to_global(left_hand), frame.basis*Vector3(-0.8,0,1))
 	_solve_chain(bones["upperarm_r"], bones["lowerarm_r"], bones["hand_r"], rig.to_global(right_hand), frame.basis*Vector3(0.8,0,1))
-	_leg("l", _sample(LEFT,t), 0.0)
-	_leg("r", _sample(RIGHT,t), -0.45*load_phase + 0.12*follow)

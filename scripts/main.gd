@@ -2,6 +2,7 @@ extends Node3D
 
 const BallScript = preload("res://scripts/ball.gd")
 const KickMotion = preload("res://scripts/kick_motion.gd")
+const StrikerMotion = preload("res://scripts/striker_motion.gd")
 const ShotGuide = preload("res://scripts/shot_guide.gd")
 const GoalkeeperScript = preload("res://scripts/goalkeeper.gd")
 const HitPointWidgetScript = preload("res://scripts/hit_point_widget.gd")
@@ -73,7 +74,7 @@ func _ready() -> void:
 	net_material = StadiumBuilder.build_goal(self, _on_goal_zone_entered)
 	StadiumBuilder.build_stadium_surround(self)
 	_build_ball_striker_and_goalkeeper()
-	motion = KickMotion.new(striker)
+	motion = StrikerMotion.new(striker)
 	_build_camera()
 	_build_vfx()
 	_build_ui()
@@ -126,12 +127,12 @@ func _build_ball_striker_and_goalkeeper() -> void:
 	goalkeeper = CharacterBody3D.new()
 	goalkeeper.set_script(GoalkeeperScript)
 	var gk_visual := PlayerVisuals.create_player_rig(
-		Color(1.0, 0.56, 0.16),
-		Color(0.12, 0.14, 0.18),
+		Color("#ac741f"),
+		Color("#242a31"),
 		true,
 		1
 	)
-	goalkeeper.visual_node = gk_visual
+	goalkeeper.visual_pose = gk_visual.get_node("AthletePose")
 	goalkeeper.add_child(gk_visual)
 
 	var gk_col := CollisionShape3D.new()
@@ -667,7 +668,7 @@ func _spawn_wall(ball_pos: Vector3) -> void:
 	var wall_right := Vector3(-dir_to_post.z, 0.0, dir_to_post.x).normalized()
 
 	for i in range(count):
-		var def_node := _create_defender_body(Color(0.26, 0.56, 1.0), Color(0.14, 0.32, 0.78), i)
+		var def_node := _create_defender_body(Color("#2457a1"), Color("#172b4b"), i)
 		add_child(def_node)
 		var offset_idx: float = float(i) - float(count - 1) / 2.0
 		def_node.global_position = wall_center + wall_right * (offset_idx * 0.58)
@@ -675,11 +676,12 @@ func _spawn_wall(ball_pos: Vector3) -> void:
 		wall_nodes.append(def_node)
 
 	if level_config["lying_defender"]:
-		var lying := _create_defender_body(Color(0.22, 0.48, 0.92), Color(0.12, 0.28, 0.7), 99)
+		var lying := _create_defender_body(Color("#2457a1"), Color("#172b4b"), 99)
 		add_child(lying)
 		PlayerVisuals.set_lying_pose(lying)
-		lying.global_position = wall_center + dir_to_post * 0.72 + wall_right * 0.85 + Vector3(0.0, 0.16, 0.0)
-		lying.look_at(Vector3(ball_pos.x, 0.16, ball_pos.z), Vector3.UP)
+		const LYING_HEIGHT := 0.24
+		lying.global_position = wall_center + dir_to_post * 0.72 + wall_right * 0.85 + Vector3.UP * LYING_HEIGHT
+		lying.look_at(Vector3(ball_pos.x, LYING_HEIGHT, ball_pos.z), Vector3.UP)
 		lying.rotate_object_local(Vector3.FORWARD, deg_to_rad(90.0))
 		wall_nodes.append(lying)
 

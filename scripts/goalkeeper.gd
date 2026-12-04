@@ -8,8 +8,8 @@ var goal_line_z: float = 0.4
 var is_diving: bool = false
 var target_pos: Vector3 = Vector3.ZERO
 var start_pos: Vector3 = Vector3.ZERO
-var visual_node: Node3D = null
-var idle_time: float = 0.0
+const AthletePose = preload("res://scripts/athlete_pose.gd")
+var visual_pose: AthletePose
 var dive_dir_x: float = 0.0
 const CENTER_DIVE_DISTANCE := 0.45
 
@@ -23,16 +23,8 @@ func setup(pos: Vector3, skill_level: float) -> void:
 	velocity = Vector3.ZERO
 	reaction_delay = lerpf(0.38, 0.11, skill_level)
 	max_dive_speed = lerpf(4.0, 8.2, skill_level)
-	if visual_node != null:
-		visual_node.position = Vector3.ZERO
-		visual_node.rotation = Vector3.ZERO
-		var mod := visual_node.find_child("PoseModifier", true, false)
-		if mod is PlayerVisuals.KeeperReadyModifier:
-			(mod as PlayerVisuals.KeeperReadyModifier).active = true
-		var ap: AnimationPlayer = visual_node.find_child("AnimationPlayer", true, false)
-		if ap != null and ap.has_animation("idle"):
-			ap.speed_scale = 1.0
-			ap.play("idle")
+	if visual_pose != null:
+		visual_pose.reset()
 
 func on_ball_kicked(ball: RigidBody3D) -> void:
 	var active_setup := setup_id
@@ -58,33 +50,16 @@ func on_ball_kicked(ball: RigidBody3D) -> void:
 	dive_dir_x = signf(predicted_x - global_position.x)
 	is_diving = true
 
-	if visual_node != null and absf(predicted_x - global_position.x) > 0.35:
-		var mod := visual_node.find_child("PoseModifier", true, false)
-		if mod is PlayerVisuals.KeeperReadyModifier:
-			(mod as PlayerVisuals.KeeperReadyModifier).active = false
-		var ap: AnimationPlayer = visual_node.find_child("AnimationPlayer", true, false)
-		if ap != null:
-			var dive_clip: String = "diveLeft" if dive_dir_x > 0.0 else "diveRight"
-			if ap.has_animation(dive_clip):
-				ap.speed_scale = 1.15
-				ap.play(dive_clip)
+	if visual_pose != null:
+		visual_pose.react(dive_dir_x, absf(predicted_x - global_position.x))
 
 func _physics_process(delta: float) -> void:
 	if not is_diving:
-		idle_time += delta
-		if visual_node != null:
-			visual_node.position.y = sin(idle_time * 4.2) * 0.015
 		return
-
-	var diff: Vector3 = target_pos - global_position
+	var diff := target_pos - global_position
 	diff.y = 0.0
 	if diff.length() > 0.1:
-		velocity = diff.normalized() * max_dive_speed
+		velocity = diff.normalized() * minf(max_dive_speed, diff.length() / delta)
 		move_and_slide()
-		if visual_node != null:
-			var target_roll: float = dive_dir_x * deg_to_rad(14.0)
-			visual_node.rotation.z = lerpf(visual_node.rotation.z, target_roll, minf(delta * 8.0, 1.0))
 	else:
 		velocity = Vector3.ZERO
-		if visual_node != null:
-			visual_node.rotation.z = lerpf(visual_node.rotation.z, 0.0, minf(delta * 6.0, 1.0))

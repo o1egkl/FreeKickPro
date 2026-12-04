@@ -115,11 +115,15 @@ func run() -> void:
 	var keeper_start: Vector3 = game.goalkeeper.position
 	await game.goalkeeper.on_ball_kicked(game.ball)
 	await create_timer(0.20).timeout
-	if absf(game.goalkeeper.position.x - keeper_start.x) < 0.20:
-		push_error("A centered shot must move the keeper toward a dive target")
+	if absf(game.goalkeeper.position.x - keeper_start.x) < 0.20 or game.goalkeeper.visual_pose.rig.position.y <= 0.0:
+		push_error("A centered shot must move the keeper and play the reach pose")
 		quit(1)
 		return
 	game.load_level(1)
+	if not is_inf(game.goalkeeper.visual_pose.reaction_time) or game.goalkeeper.visual_pose.rig.position.y != 0.0:
+		push_error("A new attempt must restore the keeper's stance")
+		quit(1)
+		return
 	for i in range(70):
 		game.ball._append_trail_point(Vector3(i, 0, 0))
 	for i in range(26):
