@@ -69,12 +69,13 @@ var menu_page := ""
 var menu_origin := ""
 var hud_pause: Button
 var graphics_options: OptionButton
+var stadium_sun: DirectionalLight3D
 
 func _ready() -> void:
 	language.load_setting()
+	stadium_sun = StadiumBuilder.build_environment(self)
 	if OS.has_feature("web"):
 		_apply_graphics_mode(GameSettings.read("graphics", "performance") != "quality")
-	StadiumBuilder.build_environment(self)
 	StadiumBuilder.build_pitch(self)
 	net_material = StadiumBuilder.build_goal(self, _on_goal_zone_entered)
 	StadiumBuilder.build_stadium_surround(self)
@@ -449,6 +450,11 @@ func _build_pause_menu(root: Control) -> void:
 func _apply_graphics_mode(performance: bool) -> void:
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	get_viewport().scaling_3d_scale = PERFORMANCE_RENDER_SCALE if performance else 1.0
+	get_viewport().mesh_lod_threshold = 2.0 if performance else 1.0
+	stadium_sun.directional_shadow_mode = (
+		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if performance else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	)
+	stadium_sun.directional_shadow_max_distance = 48.0 if performance else 85.0
 
 func _add_menu_page(parent: Control, key: String, width: float) -> VBoxContainer:
 	var page := VBoxContainer.new()

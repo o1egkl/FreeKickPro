@@ -1,6 +1,6 @@
 class_name StadiumBuilder
 
-static func build_environment(parent: Node3D) -> void:
+static func build_environment(parent: Node3D) -> DirectionalLight3D:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_SKY
@@ -42,6 +42,7 @@ static func build_environment(parent: Node3D) -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 85.0
 	parent.add_child(sun)
+	return sun
 
 static func build_pitch(parent: Node3D) -> void:
 	var ground := StaticBody3D.new()
