@@ -15,7 +15,7 @@ var goalkeeper: CharacterBody3D
 var camera_pivot: Node3D
 var cam: Camera3D
 var guide: ShotGuide
-var motion: KickMotion
+var motion: StrikerMotion
 var wall_nodes: Array[Node3D] = []
 var wind_particles: CPUParticles3D
 var net_material: ShaderMaterial
@@ -600,7 +600,7 @@ func _refresh_level_text() -> void:
 		info_label.text += "   " + language.phrase("wall") % level_config["wall_count"]
 	var wx: float = level_config["wind_x"]
 	if absf(wx) > 0.1:
-		var arrow: String = "→" if wx > 0.0 else "←"
+		var arrow: String = ">" if wx > 0.0 else "<"
 		wind_label.text = "• %s %s %.1f" % [language.phrase("wind"), arrow, absf(wx)]
 	else:
 		wind_label.text = language.phrase("calm")
@@ -739,6 +739,7 @@ func _process(delta: float) -> void:
 		aim_angle_deg = clampf(aim_angle_deg + input_dir * 34.0 * delta, -28.0, 28.0)
 		motion.set_direction(ball.global_position, _shot_direction())
 		_update_aim_preview()
+	motion.breathe(idle_cam_time)
 
 	guide.queue_redraw()
 	if is_charging:

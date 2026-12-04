@@ -74,6 +74,17 @@ func run() -> void:
 	game.aim_angle_deg = 12
 	game.motion.set_direction(game.ball.position, game._shot_direction())
 	var sk: Skeleton3D = game.motion.skeleton
+	game.motion.pose(0.75)
+	var reference_rotations: Array[Quaternion] = []
+	for bone in sk.get_bone_count():
+		reference_rotations.append(sk.get_bone_pose_rotation(bone))
+	for t: float in [0.0, 0.21, 0.40, 0.59, 0.88, 1.10, 1.42, 0.75]:
+		game.motion.pose(t)
+	for bone in sk.get_bone_count():
+		if absf(sk.get_bone_pose_rotation(bone).dot(reference_rotations[bone])) < 0.9999:
+			push_error("Kick pose must be independent of prior frames")
+			quit(1)
+			return
 	var left: int = sk.find_bone("foot_l")
 	game.motion.pose(0.73)
 	var plant := sk.to_global(sk.get_bone_global_pose(left).origin)

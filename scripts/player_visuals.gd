@@ -20,6 +20,7 @@ static func create_player_rig(jersey_color: Color, shorts_color: Color, is_goalk
 	if not is_goalkeeper:
 		model.rotation.y = PI
 	if is_striker:
+		_apply_kit(model, jersey_color, shorts_color, 0, false, true)
 		return rig
 
 	var variant := posmod(variant_idx, WALL_PROFILES.size())
@@ -35,7 +36,7 @@ static func create_player_rig(jersey_color: Color, shorts_color: Color, is_goalk
 	rig.add_child(pose)
 	return rig
 
-static func _apply_kit(model: Node3D, jersey: Color, shorts: Color, variant: int, keeper: bool) -> void:
+static func _apply_kit(model: Node3D, jersey: Color, shorts: Color, variant: int, keeper: bool, striker := false) -> void:
 	for child in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := child as MeshInstance3D
 		for i in range(mesh_instance.mesh.get_surface_count()):
@@ -46,12 +47,16 @@ static func _apply_kit(model: Node3D, jersey: Color, shorts: Color, variant: int
 			var flat_color := false
 			match original.resource_name:
 				"Micah | top":
-					tint = jersey
-					flat_color = true
+					tint = Color.WHITE if striker else jersey
+					flat_color = not striker
 				"Micah | bottom":
+					if striker:
+						continue
 					tint = shorts
 					flat_color = true
 				"Athletic socks | ribbed white knit":
+					if striker:
+						continue
 					tint = jersey.darkened(0.26)
 				"Micah | hands":
 					tint = Color(0.83, 0.94, 0.79) if keeper else WALL_SKIN[variant]
@@ -63,6 +68,16 @@ static func _apply_kit(model: Node3D, jersey: Color, shorts: Color, variant: int
 				_:
 					continue
 			var material := original.duplicate() as StandardMaterial3D
+			if original.resource_name == "Micah | top" or original.resource_name == "Micah | bottom":
+				material.roughness = 0.87
+				material.metallic_specular = 0.22
+				material.normal_scale = 0.55
+			if striker and original.resource_name == "Micah | top":
+				material.albedo_texture = preload("res://assets/characters/striker-jersey.webp")
+				material.uv1_offset = Vector3.ZERO
+				material.uv1_scale = Vector3.ONE
+			if original.resource_name in ["Micah | anatomical body.short01", "Micah | fine hair roots"] and not keeper and variant == 2:
+				mesh_instance.visible = false
 			if flat_color:
 				material.albedo_texture = null
 				material.albedo_color = tint

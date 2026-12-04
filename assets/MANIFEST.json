@@ -3,6 +3,14 @@
   "engine_version": "4.7.2-stable",
   "assets": [
     {
+      "category": "animation",
+      "name": "CMU Graphics Lab soccer kick, subject 10 trial 01",
+      "file": "scripts/striker_motion.gd",
+      "url": "https://mocap.cs.cmu.edu/search.php?subjectnumber=10",
+      "license": "CMU Motion Capture Database, free for all uses",
+      "source": "Wrist, elbow and torso targets sampled and retargeted to the FreeKickPro shot timeline."
+    },
+    {
       "category": "characters",
       "target_dir": "res://assets/characters/",
       "name": "Micah soccer player by Innerscene, adapted from MakeHuman CC0 assets",

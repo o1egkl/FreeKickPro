@@ -54,11 +54,13 @@ func _pose() -> void:
 			_set_body(0.08, 0.06, 0.0, -0.075)
 			_place_hands(Vector3(0.15, 0.96, 0.21), Vector3(-0.13, 0.88, 0.24))
 		_:
-			var brace := sin(PI * clampf(reaction_time / 0.52, 0.0, 1.0))
+			var delayed_reaction := reaction_time - fmod(variation * 0.039, 0.13)
+			var brace := sin(PI * clampf(delayed_reaction / 0.52, 0.0, 1.0))
 			var bias := (fmod(variation, 3.0) - 1.0) * 0.05
 			_set_body(0.023 + 0.009 * breathing + 0.05 * brace, 0.09 + 0.09 * brace, bias, 0.025)
-			_place_hands(Vector3(0.08 + bias, 0.91 + 0.032 * breathing + 0.14 * brace, 0.22),
-				Vector3(-0.04 + bias, 0.97 + 0.025 * breathing + 0.14 * brace, 0.23))
+			var cover := sin(variation * 2.2) * 0.12
+			_place_hands(Vector3(0.08 + bias + cover, 0.91 + cover + 0.032 * breathing + 0.14 * brace, 0.22),
+				Vector3(-0.04 + bias - cover, 0.97 - cover + 0.025 * breathing + 0.14 * brace, 0.23))
 
 func _keeper_pose(breathing: float) -> void:
 	var push := sin(PI * clampf(reaction_time / 0.23, 0.0, 1.0))

@@ -126,6 +126,9 @@ func pose(t: float) -> void:
 	rig.global_transform = Transform3D(frame.basis, frame * _sample(ROOT,t))
 	if not skeleton:
 		return
+	# The IK solve starts from the bind pose. Reusing last frame's basis
+	# accumulates axial roll as the end effector moves around a joint.
+	skeleton.reset_bone_poses()
 	_pose_upper_body(t)
 	var load_phase := sin(PI * clampf((t-0.39)/0.49,0,1))
 	var follow := sin(PI * clampf((t-0.75)/0.82,0,1))
