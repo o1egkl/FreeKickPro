@@ -70,6 +70,7 @@ var menu_origin := ""
 var hud_pause: Button
 var graphics_options: OptionButton
 var stadium_sun: DirectionalLight3D
+var web_performance := false
 
 func _ready() -> void:
 	language.load_setting()
@@ -139,6 +140,7 @@ func _build_ball_striker_and_goalkeeper() -> void:
 		1
 	)
 	goalkeeper.visual_pose = gk_visual.get_node("AthletePose")
+	goalkeeper.visual_pose.idle_pose_interval = 1.0 / 24.0 if web_performance else 0.0
 	goalkeeper.add_child(gk_visual)
 
 	var gk_col := CollisionShape3D.new()
@@ -448,13 +450,22 @@ func _build_pause_menu(root: Control) -> void:
 	menu_overlay.hide()
 
 func _apply_graphics_mode(performance: bool) -> void:
+	web_performance = performance
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	get_viewport().scaling_3d_scale = PERFORMANCE_RENDER_SCALE if performance else 1.0
 	get_viewport().mesh_lod_threshold = 2.0 if performance else 1.0
 	stadium_sun.directional_shadow_mode = (
-		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if performance else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		DirectionalLight3D.SHADOW_ORTHOGONAL if performance else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	)
 	stadium_sun.directional_shadow_max_distance = 48.0 if performance else 85.0
+	if goalkeeper != null:
+		goalkeeper.visual_pose.idle_pose_interval = 1.0 / 24.0 if performance else 0.0
+	for defender in wall_nodes:
+		_configure_defender_graphics(defender)
+
+func _configure_defender_graphics(defender: Node3D) -> void:
+	var pose := defender.get_node("VisualRig/AthletePose") as PlayerVisuals.AthletePose
+	pose.idle_pose_interval = 1.0 / 16.0 if web_performance else 0.0
 
 func _add_menu_page(parent: Control, key: String, width: float) -> VBoxContainer:
 	var page := VBoxContainer.new()
@@ -720,6 +731,7 @@ func _create_defender_body(jersey_col: Color, shorts_col: Color, variant_idx: in
 	var body := StaticBody3D.new()
 	var rig := PlayerVisuals.create_player_rig(jersey_col, shorts_col, false, variant_idx, false)
 	body.add_child(rig)
+	_configure_defender_graphics(body)
 
 	var col := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()

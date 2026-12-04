@@ -12,6 +12,8 @@ var reaction_time := INF
 var dive_direction := 0.0
 var dive_extent := 0.0
 var variation := 0.0
+var idle_pose_interval := 0.0
+var next_idle_pose := 0.0
 
 func _ready() -> void:
 	motion = KickMotion.new(rig)
@@ -21,6 +23,11 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	time += delta
 	reaction_time += delta
+	var reaction_duration := 0.72 if role == Role.KEEPER else 0.65
+	if reaction_time >= reaction_duration and idle_pose_interval > 0.0:
+		if time < next_idle_pose:
+			return
+		next_idle_pose = time + idle_pose_interval
 	_pose()
 
 func reset() -> void:
