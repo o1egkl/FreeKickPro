@@ -1,6 +1,6 @@
 extends RefCounted
 
-const SETTINGS_PATH := "user://settings.cfg"
+const GameSettings = preload("res://scripts/game_settings.gd")
 const CODES := ["ru", "en", "es", "pt", "fr", "de", "tr", "id"]
 const NAMES := ["Русский", "English", "Español", "Português", "Français", "Deutsch", "Türkçe", "Bahasa Indonesia"]
 
@@ -11,6 +11,9 @@ const TEXT := {
 	"settings": ["Настройки", "Settings", "Ajustes", "Configurações", "Paramètres", "Einstellungen", "Ayarlar", "Pengaturan"],
 	"help": ["Как играть", "How to play", "Cómo jugar", "Como jogar", "Comment jouer", "Spielanleitung", "Nasıl oynanır", "Cara bermain"],
 	"language": ["Язык игры", "Game language", "Idioma del juego", "Idioma do jogo", "Langue du jeu", "Spielsprache", "Oyun dili", "Bahasa permainan"],
+	"graphics": ["Графика", "Graphics", "Gráficos", "Gráficos", "Graphismes", "Grafik", "Grafik", "Grafis"],
+	"performance": ["Производительность", "Performance", "Rendimiento", "Desempenho", "Performances", "Leistung", "Performans", "Performa"],
+	"quality": ["Качество", "Quality", "Calidad", "Qualidade", "Qualité", "Qualität", "Kalite", "Kualitas"],
 	"back": ["Назад", "Back", "Atrás", "Voltar", "Retour", "Zurück", "Geri", "Kembali"],
 	"controls": ["Управление", "Controls", "Controles", "Controles", "Commandes", "Steuerung", "Kontroller", "Kontrol"],
 	"hide": ["Скрыть", "Hide", "Ocultar", "Ocultar", "Masquer", "Ausblenden", "Gizle", "Sembunyikan"],
@@ -66,18 +69,11 @@ const TEXT := {
 var index := 0
 
 func load_setting() -> void:
-	var config := ConfigFile.new()
-	config.load(SETTINGS_PATH)
-	index = maxi(0, CODES.find(config.get_value("game", "language", OS.get_locale_language())))
+	index = maxi(0, CODES.find(GameSettings.read("language", OS.get_locale_language())))
 
 func select(new_index: int) -> void:
 	index = new_index
-	var config := ConfigFile.new()
-	config.load(SETTINGS_PATH)
-	config.set_value("game", "language", CODES[index])
-	var error := config.save(SETTINGS_PATH)
-	if error != OK:
-		push_warning("Could not save the game language: %s" % error_string(error))
+	GameSettings.write("language", CODES[index])
 
 func phrase(key: String) -> String:
 	return TEXT[key][index]

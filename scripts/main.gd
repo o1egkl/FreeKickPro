@@ -7,6 +7,8 @@ const ShotGuide = preload("res://scripts/shot_guide.gd")
 const GoalkeeperScript = preload("res://scripts/goalkeeper.gd")
 const HitPointWidgetScript = preload("res://scripts/hit_point_widget.gd")
 const GameLanguage = preload("res://scripts/game_language.gd")
+const GameSettings = preload("res://scripts/game_settings.gd")
+const PERFORMANCE_RENDER_SCALE := 0.75
 
 var ball: RigidBody3D
 var ball_contact: MeshInstance3D
@@ -66,9 +68,12 @@ var menu_focus: Dictionary = {}
 var menu_page := ""
 var menu_origin := ""
 var hud_pause: Button
+var graphics_options: OptionButton
 
 func _ready() -> void:
 	language.load_setting()
+	if OS.has_feature("web"):
+		_apply_graphics_mode(GameSettings.read("graphics", "performance") != "quality")
 	StadiumBuilder.build_environment(self)
 	StadiumBuilder.build_pitch(self)
 	net_material = StadiumBuilder.build_goal(self, _on_goal_zone_entered)
@@ -416,6 +421,19 @@ func _build_pause_menu(root: Control) -> void:
 	)
 	settings_page.add_child(languages)
 	menu_focus["settings"] = languages
+	if OS.has_feature("web"):
+		_menu_label(settings_page, "graphics", 21)
+		graphics_options = OptionButton.new()
+		graphics_options.custom_minimum_size.y = 44
+		graphics_options.add_theme_font_size_override("font_size", 20)
+		graphics_options.add_item(language.phrase("performance"))
+		graphics_options.add_item(language.phrase("quality"))
+		graphics_options.select(0 if get_viewport().scaling_3d_scale < 1.0 else 1)
+		graphics_options.item_selected.connect(func(index: int):
+			_apply_graphics_mode(index == 0)
+			GameSettings.write("graphics", "performance" if index == 0 else "quality")
+		)
+		settings_page.add_child(graphics_options)
 	_bind_escape(_menu_button(settings_page, "back", _back_from_menu))
 
 	var help_page := _add_menu_page(card, "help", 630)
@@ -427,6 +445,10 @@ func _build_pause_menu(root: Control) -> void:
 	_bind_escape(back)
 	menu_focus["help"] = back
 	menu_overlay.hide()
+
+func _apply_graphics_mode(performance: bool) -> void:
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	get_viewport().scaling_3d_scale = PERFORMANCE_RENDER_SCALE if performance else 1.0
 
 func _add_menu_page(parent: Control, key: String, width: float) -> VBoxContainer:
 	var page := VBoxContainer.new()
@@ -494,6 +516,9 @@ func _sync_pause() -> void:
 			_update_aim_preview()
 
 func _refresh_language() -> void:
+	if graphics_options != null:
+		graphics_options.set_item_text(0, language.phrase("performance"))
+		graphics_options.set_item_text(1, language.phrase("quality"))
 	for control in localized_controls:
 		control.text = language.phrase(localized_controls[control])
 	controls_toggle.text = language.phrase("hide" if spin_panel.visible else "controls")
